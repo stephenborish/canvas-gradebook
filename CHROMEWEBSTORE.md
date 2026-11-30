@@ -1,4 +1,4 @@
-# Chrome Web Store Listing — Canvas Gradebook+
+# Chrome Web Store Listing — Gradebook+
 
 > Last Updated: 2026-11-30 · Version 1.38.1
 
@@ -11,7 +11,7 @@ written in plain text with • bullets and CAPITALIZED headings.
 **Extension Name** (matches `manifest.json`)
 
 ```
-Canvas Gradebook+
+Gradebook+
 ```
 
 **Short Description** (131/132 characters; this is `manifest.json`'s `description`,
@@ -24,7 +24,9 @@ Grade faster in Canvas: see your feedback at a glance, grade like a spreadsheet,
 **Detailed Description** (15,701/16,000 characters)
 
 ```
-Canvas Gradebook+ makes the Canvas gradebook and course pages faster and clearer for teachers, right where you already work: no second gradebook, no dashboard, no extra sign-in.
+Gradebook+ makes the Canvas gradebook and course pages faster and clearer for teachers, right where you already work: no second gradebook, no dashboard, no extra sign-in.
+
+Gradebook+ is an independent tool for teachers. It is not affiliated with or endorsed by Instructure, the maker of Canvas.
 
 Open Canvas the way you always do. Your gradebook now shows at a glance where you left feedback and who turned work in, takes grades like a spreadsheet, posts hidden grades in one click, and lets you set due dates straight from your class schedule. You can also keep the same assignment in step across all your sections and make student groups in one step. Everything runs in your browser using the Canvas account you are already signed in to.
 
@@ -95,7 +97,7 @@ PERMISSIONS
 • No permission needed: to let snow fall on Canvas on a real snowy day, the extension asks Open-Meteo (a free weather service) for the current weather in Malvern and Philadelphia. Nothing about you, your classes or Canvas is sent.
 • Optional, only if you ask for it: access to your school's own Canvas address (for self-hosted Canvas), and to your calendar's site (such as calendar.google.com) when you connect a class schedule. Find my calendar link asks once for calendar.google.com, to read your class calendar's link from your own Google Calendar settings, and api.veracross.com, where many schools' class calendars come from. Chrome asks you first each time.
 
-Canvas Gradebook+ is an independent tool for teachers. It is not affiliated with or endorsed by Instructure, the maker of Canvas.
+Gradebook+ is an independent tool for teachers. It is not affiliated with or endorsed by Instructure, the maker of Canvas.
 
 Version 1.38.1: the seasonal touches no longer show when you first install Gradebook+ or in your first week, and the autumn leaves and Christmas lights now show at most once a season. Version 1.38.0: the gradebook fills in faster. Grades, Missing and Late marks and your comment bubbles for the columns on screen are now read at the same time as your class list, instead of only after it has finished loading. Comments Canvas has already sent are no longer read a second time, and narrowing the columns no longer makes every mark in the grid blink out and back. If a gradebook still loads slowly, Diagnostics now shows how long each step took. Version 1.37.0: clearer, shorter wording everywhere: every setting and every message inside Canvas now says plainly what it does and what to do next. Course pages other than the gradebook and SpeedGrader load faster, because they no longer load the gradebook's tools. A grade save stuck on a weak connection now stops after a minute and checks with Canvas, instead of waiting forever. If Canvas's gradebook doesn't appear, Gradebook+ says so, with a Reload button. A copy to your other classes that was left half finished is no longer completed without asking: a notice offers Finish now. The settings page asks before closing with unsaved changes. Version 1.36.0: the student overview’s Activity tab now lays the course out module by module, in your order: each page, assignment, quiz, discussion and file says whether the student opened it (and when), with every Studio video right under the page it’s in and how much of it they watched. Each module’s header shows its own count, such as “2 of 4 opened · 1 of 3 videos watched”, so you can see at a glance where a student fell behind and open just that module. Show only what wasn’t opened, or videos not watched. Pictures on your course home no longer clutter the list, links and outside tools are never called “not opened”, and unpublished modules are left out. Videos added to Studio twice, or copied in from another class, now count as one, so far fewer show “Not found in Studio” or “Not posted in Canvas”. Version 1.35.0: the student overview’s Studio videos are now grouped by module, in your course’s order, each module with its own watched / partly / not watched bar, so you can see at a glance which unit a student has fallen behind on. Filter by Not watched, Partly watched or Watched; finished modules fold away. Recordings students made for their own submissions and discussion replies (which Studio copies into your course) no longer show up as videos they didn’t watch: they sit in their own folded group, with who submitted each, and aren’t counted. Videos you haven’t posted anywhere are folded away and not counted either. Where Studio won’t share a video’s viewers, the list now says why (“No access in Studio” for a video embedded from another course or library, “Not found in Studio” for one that was deleted) and how to fix it. The video list also appears sooner. Version 1.34.0: the occasional seasonal touches on Canvas are rebuilt to look real: softly falling snow on a day it is really snowing around Malvern and Philadelphia, autumn leaves drifting down the page in the fall, and a string of Christmas lights along the top in December, the leaves and lights only on some days. Each lasts under half a minute, never gets in the way of a click, and disappears the moment you type, click or scroll. Turn them off any time in settings ("Seasonal touches on Canvas, now and then"). Version 1.33.0: the welcome tour is now seven short tutorials (Grading basics, Student overview, Gradebook tools, Comment snippets, Copy between classes, Make groups, Class schedule), including new ones for Make groups, comment snippets and SpeedGrader drafts, and parents’ emails on the student overview’s Profile tab. Skipping one no longer hides the others, and Tutorials in settings lets you watch any of them again. The tutorial text is shorter and matches what you see on screen. Option+Shift+H now shows or hides Canvas's toolbar on a Mac. Version 1.32.3: in SpeedGrader's tidy sidebar, the Status menu next to the grade box no longer runs off the edge of the panel, and the Assignment Comments card no longer has large empty gaps. Version 1.32.2: selecting several gradebook cells with Ctrl/Cmd-click or Shift-click now works every time and is clearly visible (blue outline and tint), the current cell has its own dark outline so it is never mistaken for a selected one, the Test Student is always left out of a selection, and the Total’s hover note about unposted grades now wraps neatly. Version 1.32.1: class times in the Class Schedule preview now match your calendar (they were shown in UTC for some school calendars); a simpler setup with just Find my calendar link up front and a clear "Your calendar is connected" message; larger day arrows and close button in the class picker; and tidier icons in the welcome tour. Version 1.32.0: Make groups, to build a whole group set from the People page in one step and copy it to your other classes; Copy to other classes rebuilt to be simpler and work both ways, with the two versions side by side and the differences highlighted; Find my calendar link, which finds your "All Classes" calendar in Google Calendar and connects it in one click, plus a guide that highlights the link for you; grade saves and posts confirmed from Canvas's own record; and a shorter welcome tour that lets you pick what to see first.
 ```
@@ -115,12 +117,12 @@ Helps teachers grade, follow student progress and set assignment dates faster in
 | Asset | Dimensions | Status | Filename |
 |-------|-----------|--------|----------|
 | Store Icon | 128×128 PNG | ✅ Ready | `icons/icon128.png` |
-| Screenshot 1 | 1280×800 | ⬜ Not created | Gradebook with feedback bubbles, submission badges and the Post button |
-| Screenshot 2 | 1280×800 | ⬜ Not created | Student overview panel |
-| Screenshot 3 | 1280×800 | ⬜ Not created | Class schedule beside the Assign To date and time boxes |
+| Screenshot 1 | 1280×800 | ✅ Ready  | Gradebook with feedback bubbles, submission badges and the Post button |
+| Screenshot 2 | 1280×800 | ✅ Ready  | Student overview panel |
+| Screenshot 3 | 1280×800 | ✅ Ready  | Class schedule beside the Assign To date and time boxes |
 | Screenshot 4 | 1280×800 | ⬜ Not created | Compare classes grid |
 | Screenshot 5 | 1280×800 | ⬜ Not created | Settings page (Class Schedule tab) |
-| Small Promo Tile | 440×280 | ⬜ Not created | |
+| Small Promo Tile | 440×280 | ✅ Ready  | |
 
 Screenshots must show a test course or blurred data: never real student names or grades.
 
