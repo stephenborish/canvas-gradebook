@@ -9,6 +9,9 @@ const { suite, assert: { ok, not, eq } } = require('./harness');
 const ROOT = path.resolve(__dirname, '..');
 const GEMS = ['snow', 'leaves', 'lights'];
 
+// A computer that has had the extension for months, and has not seen any effect yet.
+const SETTLED = Object.freeze({ rolledDay: '2026-01-02', since: '2026-01-01' });
+
 suite('Hidden Gems: what plays today', (test) => {
   const hg = globalThis.CGP.hiddenGems;
   const now = new Date(2026, 10, 24, 11, 0);
@@ -33,16 +36,16 @@ suite('Hidden Gems: what plays today', (test) => {
   });
 
   test('real snow always plays, whatever the date or the roll', () => {
-    const d = hg.decide({}, new Date(2026, 11, 10, 10), { codes: [73, 73] }, () => 0.99);
+    const d = hg.decide(SETTLED, new Date(2026, 11, 10, 10), { codes: [73, 73] }, () => 0.99);
     eq(d.pick.id, 'snow', 'snow beats Christmas lights');
-    ok(hg.decide({}, new Date(2027, 1, 3, 10), { codes: [75, 0] }, () => 0.99).pick.opts.heavy);
+    ok(hg.decide(SETTLED, new Date(2027, 1, 3, 10), { codes: [75, 0] }, () => 0.99).pick.opts.heavy);
   });
 
   test('a rainy day is an ordinary day', () => {
-    const d = hg.decide({}, now, { codes: [63, 95] }, () => 0.1);
+    const d = hg.decide(SETTLED, now, { codes: [63, 95] }, () => 0.1);
     eq(d.pick.id, 'leaves', 'the season, as on a dry day');
     eq(d.state.weatherDay, null);
-    eq(hg.decide({}, now, { codes: [63, 95] }, () => 0.9).pick, null);
+    eq(hg.decide(SETTLED, now, { codes: [63, 95] }, () => 0.9).pick, null);
   });
 
   test('Christmas lights from 1 December to 6 January, on some days', () => {
@@ -91,7 +94,7 @@ suite('Hidden Gems: snow keeps its own day', (test) => {
   });
 
   test('a failed weather lookup leaves snow free to show later', () => {
-    const d = hg.decide({}, now, null, () => 0.1);
+    const d = hg.decide(SETTLED, now, null, () => 0.1);
     eq(d.pick.id, 'leaves', 'the roll still happens, from the date alone');
     eq(d.state.rolledDay, today);
     eq(d.state.weatherDay, null, 'snow has not had its day');
@@ -103,6 +106,63 @@ suite('Hidden Gems: snow keeps its own day', (test) => {
     not(hg.rollDue({ rolledDay: today, weatherDay: today }, now));
     not(hg.weatherDue({ rolledDay: today, weatherDay: today }, now));
     ok(hg.weatherDue({ rolledDay: today }, now));
+  });
+});
+
+suite('Hidden Gems: never on install, never over and over', (test) => {
+  const hg = globalThis.CGP.hiddenGems;
+  const day = (m, dd, y) => new Date(y || 2026, m, dd, 10);
+  const always = () => 0;
+
+  test('a fresh install shows nothing on its first day, whatever the season, the roll or the weather', () => {
+    for (const d of [day(9, 14), day(10, 30), day(11, 10)]) {
+      const r = hg.decide({}, d, { codes: [75, 75] }, always);
+      eq(r.pick, null, 'nothing on ' + hg.dayKey(d));
+      eq(r.state.since, hg.dayKey(d), 'the first day is kept');
+      eq(r.state.rolledDay, hg.dayKey(d));
+      eq(r.state.weatherDay, hg.dayKey(d), 'snow has had its day too');
+    }
+    eq(hg.decide(undefined, day(9, 14), null, always).pick, null, 'no record at all');
+  });
+
+  test('nothing at all in the first week; then the season can show', () => {
+    let st = hg.decide({}, day(9, 1), null, always).state;
+    for (let i = 2; i < 1 + hg.QUIET_DAYS; i++) {
+      const r = hg.decide(st, day(9, i), { codes: [75] }, always);
+      eq(r.pick, null, 'quiet on day ' + i);
+      st = r.state;
+    }
+    const after = hg.decide(st, day(9, 1 + hg.QUIET_DAYS), null, always);
+    eq(after.pick.id, 'leaves', 'a week on');
+    eq(after.state.since, '2026-10-01', 'the first day is kept');
+  });
+
+  test('leaves at most once an autumn, lights at most once a Christmas season', () => {
+    let st = SETTLED;
+    const seen = [];
+    for (let t = new Date(2026, 8, 1, 10); t < new Date(2027, 1, 1); t = new Date(t.getTime() + 86400000)) {
+      const r = hg.decide(st, t, null, always);
+      if (r.pick) seen.push(r.pick.id + '@' + hg.dayKey(t));
+      st = r.state;
+    }
+    eq(seen.join(','), 'leaves@2026-09-22,lights@2026-12-01', 'one each, even with a roll that always hits');
+    eq(st.shown.leaves, '2026');
+    eq(st.shown.lights, '2026');
+    const nextYear = hg.decide(st, new Date(2027, 8, 30, 10), null, always);
+    eq(nextYear.pick.id, 'leaves', 'the next autumn is a new season');
+  });
+
+  test('the Christmas season that runs into January is one season', () => {
+    eq(hg.seasonKey('lights', new Date(2026, 11, 20)), '2026');
+    eq(hg.seasonKey('lights', new Date(2027, 0, 4)), '2026');
+    const shownInDec = { rolledDay: '2027-01-03', since: '2026-01-01', shown: { lights: '2026' } };
+    eq(hg.decide(shownInDec, new Date(2027, 0, 4, 10), null, always).pick, null);
+  });
+
+  test('a teacher who already had the extension (no first day saved) is not held back', () => {
+    not(hg.isQuiet({ rolledDay: '2026-11-20' }, day(10, 24)));
+    eq(hg.decide({ rolledDay: '2026-11-20' }, day(10, 24), null, always).pick.id, 'leaves');
+    ok(hg.isQuiet({}, day(10, 24)));
   });
 });
 
@@ -210,6 +270,8 @@ suite('Hidden Gems: starting and stopping an effect', (test) => {
     } };
     ok(await sb.CGP.HiddenGemsController.tidyState(), 'rewritten');
     eq(Object.keys(saved['cgp.hiddenGems.state']).sort().join(','), 'claimId,lastGem,rolledDay,weatherDay');
+    saved['cgp.hiddenGems.state'] = Object.assign({}, saved['cgp.hiddenGems.state'], { since: '2026-11-01', shown: { leaves: '2026' } });
+    eq(await sb.CGP.HiddenGemsController.tidyState(), false, 'the first day and the seasons shown are kept');
     eq(saved['cgp.hiddenGems.state'].lastGem, 'leaves');
     eq(await sb.CGP.HiddenGemsController.tidyState(), false, 'nothing to do the second time');
   });

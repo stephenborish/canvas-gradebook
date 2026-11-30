@@ -8,7 +8,8 @@
  *
  * Which one, and whether any, is decided by core/hidden-gems.js from the
  * real weather around Philadelphia (weather.js) and the date: snow on a
- * real snowy day, otherwise the season's effect on some days only. The effect's code and textures are loaded only
+ * real snowy day, otherwise the season's effect once a season, and nothing
+ * in the first days after the extension is installed. The effect's code and textures are loaded only
  * when one actually plays (the service worker injects src/gems/<id>.js).
  *
  * Rules every effect keeps: the stage never takes a click (pointer-events:
@@ -59,7 +60,7 @@
   /* Earlier versions of Hidden Gems (the margin pieces, the canvas pictures,
    * Gravity, the first snow and rain) kept their own fields in this record.
    * Keep only today's, whether or not Hidden Gems is on. */
-  var STATE_FIELDS = ['rolledDay', 'weatherDay', 'lastGem', 'claimId'];
+  var STATE_FIELDS = ['rolledDay', 'weatherDay', 'lastGem', 'claimId', 'since', 'shown'];
   function tidyState() {
     return readState().then(function (state) {
       var keys = Object.keys(state || {});
@@ -402,10 +403,12 @@
             if (!decision) return null;
             var pick = decision.pick;
             var claimId = now.getTime() + ':' + Math.random().toString(36).slice(2, 8);
-            return writeState({
+            var saved = {
               rolledDay: decision.state.rolledDay, weatherDay: decision.state.weatherDay,
-              lastGem: pick ? pick.id : null, claimId: claimId
-            }).then(function (okWrite) {
+              shown: decision.state.shown || {}, lastGem: pick ? pick.id : null, claimId: claimId
+            };
+            if (decision.state.since) saved.since = decision.state.since;
+            return writeState(saved).then(function (okWrite) {
               if (!okWrite || !pick || !stillWanted()) return null;
               var go = function () { return stillWanted() ? self.play(pick.id, pick.opts) : null; };
               if (hasLock) return go();
