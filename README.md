@@ -1,4 +1,4 @@
-# Canvas Gradebook+
+# Gradebook+
 
 A Chrome extension (Manifest V3) that fixes the Canvas instructor Gradebook **in place**.
 There is no second gradebook, no dashboard, no side panel, no floating toolbar. You open
@@ -48,7 +48,7 @@ a checkout of this repo.
    Tick *Also save as a GitHub Release* to keep the zip permanently under **Releases**.
 3. When the run is green (about two minutes), open it and download
    **canvas-gradebook-plus-&lt;version&gt;** under **Artifacts**.
-4. Upload that zip as it is (don't unzip it): Developer Dashboard → Canvas Gradebook+ → **Package** →
+4. Upload that zip as it is (don't unzip it): Developer Dashboard → Gradebook+ → **Package** →
    **Upload new package**.
 
 The run first runs the tests and checks that every file the extension loads is in the package and
