@@ -1,4 +1,4 @@
-/* Canvas Gradebook+ - Hidden Gems: Christmas lights.
+/* Gradebook+ - Hidden Gems: Christmas lights.
  *
  * Adapted from Scott Schiller's "Christmas Light Smashfest" (XLSF), part of
  * Snowstorm (https://github.com/scottschiller/Snowstorm, lights/; BSD

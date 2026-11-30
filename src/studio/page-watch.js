@@ -1,4 +1,4 @@
-/* Canvas Gradebook+ - Studio's own Insights answers, passed to the
+/* Gradebook+ - Studio's own Insights answers, passed to the
  * extension (page world, Studio's site only).
  *
  * Studio's page reads who watched a video with the teacher's own Studio

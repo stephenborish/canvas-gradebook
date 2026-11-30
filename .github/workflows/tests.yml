@@ -1,4 +1,4 @@
-# Canvas Gradebook+ - tests on every push and pull request.
+# Gradebook+ - tests on every push and pull request.
 #
 # Runs the whole test suite and the package check (versions match, every file
 # the extension loads is there), so a change that breaks either is caught on

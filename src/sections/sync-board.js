@@ -1,4 +1,4 @@
-/* Canvas Gradebook+ - "Compare classes": every item in this class against
+/* Gradebook+ - "Compare classes": every item in this class against
  * its copy in each of the teacher's other classes, on one screen.
  *
  * The copy dialog (sync-dialog.js) answers "what happens if I copy THIS

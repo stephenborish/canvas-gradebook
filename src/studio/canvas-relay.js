@@ -1,4 +1,4 @@
-/* Canvas Gradebook+ - the class list for Studio, from the Canvas page
+/* Gradebook+ - the class list for Studio, from the Canvas page
  * Studio is open in.
  *
  * Studio (on <school>.instructuremedia.com, in a frame of this Canvas

@@ -1,4 +1,4 @@
-/* Canvas Gradebook+ - multi-cell selection.
+/* Gradebook+ - multi-cell selection.
  *
  * Cmd/Ctrl-click adds a cell, Shift-click extends a rectangle, Escape clears.
  * Selection lives in identity space (assignment id + student id), so it stays

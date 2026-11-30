@@ -47,7 +47,7 @@ a checkout of this repo.
 2. On GitHub: **Actions** → **Package for Chrome Web Store** → **Run workflow** → **Run workflow**.
    Tick *Also save as a GitHub Release* to keep the zip permanently under **Releases**.
 3. When the run is green (about two minutes), open it and download
-   **canvas-gradebook-plus-&lt;version&gt;** under **Artifacts**.
+   **gradebook-plus-&lt;version&gt;** under **Artifacts**.
 4. Upload that zip as it is (don't unzip it): Developer Dashboard → Gradebook+ → **Package** →
    **Upload new package**.
 
@@ -57,7 +57,7 @@ the version matches in all three places. If anything is wrong, it stops and says
 `src/`, with `manifest.json` at the top, as the Web Store requires.
 
 To make the same zip on your own computer: `node scripts/package-extension.js`. It writes
-`dist/canvas-gradebook-plus-<version>.zip` (the `dist/` folder is not committed).
+`dist/gradebook-plus-<version>.zip` (the `dist/` folder is not committed).
 
 The store listing's text, permission justifications and privacy answers are kept in
 `CHROMEWEBSTORE.md`.
@@ -1042,7 +1042,7 @@ Limits worth knowing:
 ## Settings
 
 Everything is in the options page — click the toolbar icon, or `chrome://extensions` →
-Canvas Gradebook+ → Details → Extension options. It opens to a sidebar of tabs (Layout &
+Gradebook+ → Details → Extension options. It opens to a sidebar of tabs (Layout &
 Display, Cell Indicators, Grading Input, Comment Snippets, Class Schedule, Course & Domains, Sync &
 Backup, Diagnostics); Save and Restore defaults stay visible in the sidebar no matter which
 tab you're on. Every feature above can be switched off individually. Nothing is configurable

@@ -1,4 +1,4 @@
-/* Canvas Gradebook+ - copy to the teacher's linked courses right from
+/* Gradebook+ - copy to the teacher's linked courses right from
  * Canvas's own editor.
  *
  * "Linked courses" are separate Canvas course shells the teacher teaches

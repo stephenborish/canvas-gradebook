@@ -1,4 +1,4 @@
-/* Canvas Gradebook+ - Hidden Gems (pure logic): which effect, if any, today.
+/* Gradebook+ - Hidden Gems (pure logic): which effect, if any, today.
  *
  * Three rare effects over the Canvas page (drawn by core/hidden-gems-ui.js
  * and src/gems/*.js): snow when it is really snowing around Philadelphia

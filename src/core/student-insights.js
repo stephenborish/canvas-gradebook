@@ -1,4 +1,4 @@
-/* Canvas Gradebook+ - one student's picture of the course, as numbers.
+/* Gradebook+ - one student's picture of the course, as numbers.
  *
  * Feeds the student overview (gradebook/student-insights.js) that opens when a
  * teacher clicks a student's name. Everything here is a pure function of what

@@ -1,4 +1,4 @@
-/* Canvas Gradebook+ - in-cell indicators.
+/* Gradebook+ - in-cell indicators.
  *
  * Highest priority feature: a blue speech bubble in every grade cell where
  * *this instructor* has written a student-facing comment - one colour and one

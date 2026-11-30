@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-/* Canvas Gradebook+ - builds the zip to upload to the Chrome Web Store.
+/* Gradebook+ - builds the zip to upload to the Chrome Web Store.
  *
  *   node scripts/package-extension.js
  *
- * Writes dist/canvas-gradebook-plus-<version>.zip (and the same files,
+ * Writes dist/gradebook-plus-<version>.zip (and the same files,
  * unzipped, in dist/package/), with manifest.json at the top of the zip as
  * the Web Store wants. Only what the extension runs is included:
  * manifest.json, icons/ and src/. Tests, docs and Mac .DS_Store files are not.
@@ -111,7 +111,7 @@ for (const r of shipped) {
   fs.copyFileSync(path.join(ROOT, r), to);
 }
 
-const zipName = `canvas-gradebook-plus-${version}.zip`;
+const zipName = `gradebook-plus-${version}.zip`;
 const zipPath = path.join(DIST, zipName);
 try {
   // -X: no extra file attributes, so the same files give the same zip.
@@ -122,7 +122,7 @@ try {
 }
 
 const kb = Math.round(fs.statSync(zipPath).size / 1024);
-console.log(`\nPackaged Canvas Gradebook+ ${version}: ${shipped.length} files, ${kb} KB`);
+console.log(`\nPackaged Gradebook+ ${version}: ${shipped.length} files, ${kb} KB`);
 console.log(`  ${rel(zipPath)}`);
 console.log(`  Checked ${needed.size} files the extension loads; all present.\n`);
 

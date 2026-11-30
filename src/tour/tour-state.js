@@ -1,4 +1,4 @@
-/* Canvas Gradebook+ - which tutorials a teacher has seen, and which to offer.
+/* Gradebook+ - which tutorials a teacher has seen, and which to offer.
  *
  * The welcome tour is a set of short tutorials, one per part of the
  * extension (SECTIONS below). Each one is tracked on its own: finishing or

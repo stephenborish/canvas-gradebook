@@ -1,4 +1,4 @@
-/* Canvas Gradebook+ - DOM adapter for the Canvas (SlickGrid) gradebook.
+/* Gradebook+ - DOM adapter for the Canvas (SlickGrid) gradebook.
  *
  * This is the only file that is allowed to know what Canvas's markup looks
  * like. Everything else works with {assignmentId, userId, rowIndex, colIndex}.

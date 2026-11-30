@@ -1,4 +1,4 @@
-/* Canvas Gradebook+ - hand saved submissions to Canvas's own gradebook store.
+/* Gradebook+ - hand saved submissions to Canvas's own gradebook store.
  *
  * Canvas draws every grade cell, its status colours, its Total column and the
  * Grade Detail Tray from an in-page store that a write to the Submissions API

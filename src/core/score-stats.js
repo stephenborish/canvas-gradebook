@@ -1,4 +1,4 @@
-/* Canvas Gradebook+ - score statistics for one assignment column.
+/* Gradebook+ - score statistics for one assignment column.
  *
  * Highest / lowest students, mean, median, standard deviation and a
  * distribution bucketed by the same letter-grade cutoffs the Total column

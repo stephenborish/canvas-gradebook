@@ -1,4 +1,4 @@
-/* Canvas Gradebook+ - comment quick preview.
+/* Gradebook+ - comment quick preview.
  *
  * Clicking the in-cell bubble opens a small popover anchored to that cell: the
  * existing thread, instructor comments distinguished from student replies, and

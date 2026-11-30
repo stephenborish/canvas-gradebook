@@ -1,4 +1,4 @@
-/* Canvas Gradebook+ - pure snippet expansion.
+/* Gradebook+ - pure snippet expansion.
  * Type /trigger then press Tab. No snippet toolbar anywhere. */
 (function () {
   'use strict';

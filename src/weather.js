@@ -1,4 +1,4 @@
-/* Canvas Gradebook+ - is it snowing around Philadelphia?
+/* Gradebook+ - is it snowing around Philadelphia?
  *
  * Used only by Hidden Gems: on a day it really snows in the Philadelphia /
  * Malvern area, it snows on the teacher's Canvas pages. Asks Open-Meteo

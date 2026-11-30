@@ -1,4 +1,4 @@
-/* Canvas Gradebook+ - Studio, quietly, for the student overview.
+/* Gradebook+ - Studio, quietly, for the student overview.
  *
  * The student overview's Activity tab shows how much of each of the
  * course's Studio videos the student watched. Studio only answers its own

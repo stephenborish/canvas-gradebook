@@ -1,4 +1,4 @@
-/* Canvas Gradebook+ - letter grades and the Total column.
+/* Gradebook+ - letter grades and the Total column.
  *
  * The teacher's letter-grade scale (Options -> Appearance): reading and
  * writing it as text, and the letter a percentage earns on it. Also the

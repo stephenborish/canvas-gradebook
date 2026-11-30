@@ -1,4 +1,4 @@
-/* Canvas Gradebook+ - picking up a new Web Store version promptly.
+/* Gradebook+ - picking up a new Web Store version promptly.
  *
  * What Chrome allows: it checks the Web Store for every extension about every
  * five hours on its own, and chrome.runtime.requestUpdateCheck() can ask

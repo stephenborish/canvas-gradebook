@@ -1,4 +1,4 @@
-/* Canvas Gradebook+ - Hidden Gems: snow.
+/* Gradebook+ - Hidden Gems: snow.
  *
  * Adapted from react-cinematic-snow by Khoa Ma
  * (https://github.com/khoama/react-cinematic-snow, MIT; see

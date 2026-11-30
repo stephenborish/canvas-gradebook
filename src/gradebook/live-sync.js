@@ -1,4 +1,4 @@
-/* Canvas Gradebook+ - keep open gradebook and SpeedGrader tabs in step.
+/* Gradebook+ - keep open gradebook and SpeedGrader tabs in step.
  *
  * A grade, status or comment saved in SpeedGrader never reached a gradebook
  * already open in another tab, and one saved in the gradebook never reached

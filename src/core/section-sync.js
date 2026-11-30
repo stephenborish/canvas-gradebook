@@ -1,4 +1,4 @@
-/* Canvas Gradebook+ - pure logic for copying course content to a teacher's
+/* Gradebook+ - pure logic for copying course content to a teacher's
  * other sections (parallel courses that are not cross-listed).
  *
  * The copy itself is Canvas's own: a selective course copy

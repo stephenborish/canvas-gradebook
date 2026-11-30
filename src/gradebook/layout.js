@@ -1,4 +1,4 @@
-/* Canvas Gradebook+ - compact layout.
+/* Gradebook+ - compact layout.
  *
  * Three jobs:
  *  1. Collapse Canvas's utility strip (searches, filters, Import/Export/Sync/

@@ -1,4 +1,4 @@
-/* Canvas Gradebook+ - the class schedule beside Canvas's date and time boxes.
+/* Gradebook+ - the class schedule beside Canvas's date and time boxes.
  *
  * Click into a Due / Available from / Until date or time box in the Assign
  * To card (new/edit assignment page, and the same card on quizzes,

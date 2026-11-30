@@ -1,4 +1,4 @@
-/* Canvas Gradebook+ - minimal fake DOM for tests.
+/* Gradebook+ - minimal fake DOM for tests.
  *
  * The gradebook/*.js controllers (dom-adapter.js, layout.js, frozen-total.js,
  * content.js) are DOM-dependent in a way the core modules deliberately are

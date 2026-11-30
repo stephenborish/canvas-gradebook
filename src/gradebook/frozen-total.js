@@ -1,4 +1,4 @@
-/* Canvas Gradebook+ - Total frozen next to the student name.
+/* Gradebook+ - Total frozen next to the student name.
  *
  * Canvas's own Total column, moved by Canvas itself: the page bridge
  * (env-bridge.js, placeCanvasTotal) runs Canvas's own Total-menu actions.

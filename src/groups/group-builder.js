@@ -1,4 +1,4 @@
-/* Canvas Gradebook+ - Make groups, on the People page.
+/* Gradebook+ - Make groups, on the People page.
  *
  * Canvas makes a group set one dialog at a time: name the set, then add each
  * group by hand (or accept "Group 1..N"), then drag students in. This puts a

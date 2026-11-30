@@ -1,4 +1,4 @@
-/* Canvas Gradebook+ - the single path for every grade/status write.
+/* Gradebook+ - the single path for every grade/status write.
  *
  * All writes go to Canvas's Submissions API with the instructor's session, not
  * through simulated typing. Safeguards required of a high-risk action:

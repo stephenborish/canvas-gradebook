@@ -1,4 +1,4 @@
-/* Canvas Gradebook+ - find a student across every course you teach.
+/* Gradebook+ - find a student across every course you teach.
  *
  * The problem this solves: a teacher knows a student's name but not which of
  * their six gradebooks that student is in, so finding one grade to fix means

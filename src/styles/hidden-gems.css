@@ -1,4 +1,4 @@
-/* Canvas Gradebook+ - Hidden Gems.
+/* Gradebook+ - Hidden Gems.
  * Every effect draws inside one fixed stage that never takes a click.
  * Every class is prefixed .cgp-gem- so the extension's own observers can
  * tell these nodes apart from Canvas's. */

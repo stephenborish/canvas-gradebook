@@ -1,4 +1,4 @@
-/* Canvas Gradebook+ - pure logic for Make groups (People page).
+/* Gradebook+ - pure logic for Make groups (People page).
  *
  * A teacher makes a group set in one step: how many groups (or how many
  * students per group), what the groups are called (a name format the teacher

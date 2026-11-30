@@ -1,4 +1,4 @@
-/* Canvas Gradebook+ - copying items to linked sections: what is there now,
+/* Gradebook+ - copying items to linked sections: what is there now,
  * and doing the copy.
  *
  * survey()  looks at each linked section before anything is written: is the

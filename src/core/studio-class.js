@@ -1,4 +1,4 @@
-/* Canvas Gradebook+ - who in the class has watched a Studio video.
+/* Gradebook+ - who in the class has watched a Studio video.
  *
  * Studio's Insights tab lists only the people who pressed play. This joins
  * that list with the course's full Canvas roster, so the teacher sees every

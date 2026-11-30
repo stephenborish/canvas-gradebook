@@ -1,4 +1,4 @@
-/* Canvas Gradebook+ - service worker.
+/* Gradebook+ - service worker.
  *
  * Deliberately tiny. It opens the options page from the
  * toolbar icon, registers the content scripts for self-hosted Canvas

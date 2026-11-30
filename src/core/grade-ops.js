@@ -1,4 +1,4 @@
-/* Canvas Gradebook+ - pure grade semantics.
+/* Gradebook+ - pure grade semantics.
  *
  * Single source of truth for what M / E / L / 0 / blank mean, and for the exact
  * Canvas Submissions API parameters each one produces. No DOM, no network: this

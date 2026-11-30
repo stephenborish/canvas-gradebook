@@ -1,4 +1,4 @@
-/* Canvas Gradebook+ - the ordered content-script lists.
+/* Gradebook+ - the ordered content-script lists.
  * Kept in one place so the static manifest entries and the dynamic
  * registration used for self-hosted Canvas domains cannot drift apart.
  * If you edit these lists, mirror them in manifest.json (a test checks).

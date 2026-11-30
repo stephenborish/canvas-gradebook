@@ -1,4 +1,4 @@
-/* Canvas Gradebook+ - "Analyze scores" in an assignment column's "..." menu,
+/* Gradebook+ - "Analyze scores" in an assignment column's "..." menu,
  * and the same panel for the course Total.
  *
  * Canvas's column options menu (Sort by, SpeedGrader, Message Students Who,

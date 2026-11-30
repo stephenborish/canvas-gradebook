@@ -1,4 +1,4 @@
-/* Canvas Gradebook+ - add one comment to every selected cell at once.
+/* Gradebook+ - add one comment to every selected cell at once.
  *
  * Cmd/Ctrl-click and Shift-click already build a multi-cell selection (see
  * selection.js); pressing C while one or more cells are selected opens this

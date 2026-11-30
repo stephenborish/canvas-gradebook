@@ -1,4 +1,4 @@
-/* Canvas Gradebook+ - gradebook data model.
+/* Gradebook+ - gradebook data model.
  *
  * Holds everything the enhancements need in memory (never on disk, never off
  * the machine): assignments, students, submission state, comment authorship and

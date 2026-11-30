@@ -1,4 +1,4 @@
-/* Canvas Gradebook+ - pure grid mapping.
+/* Gradebook+ - pure grid mapping.
  *
  * Canvas renders the gradebook with a SlickGrid-style virtualized grid:
  *   - header cells carry an id of the form  slickgrid_<uid>_<columnId>

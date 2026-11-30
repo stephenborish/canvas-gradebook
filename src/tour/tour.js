@@ -1,4 +1,4 @@
-/* Canvas Gradebook+ - the welcome tour.
+/* Gradebook+ - the welcome tour.
  *
  * Shown once per install (tour-state.js), on the teacher's own gradebook. It
  * opens with a short introduction: a spotlight on a real cell with feedback

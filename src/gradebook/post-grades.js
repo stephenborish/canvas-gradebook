@@ -1,4 +1,4 @@
-/* Canvas Gradebook+ - "Post" button on the columns holding hidden grades.
+/* Gradebook+ - "Post" button on the columns holding hidden grades.
  *
  * With a manual posting policy (and after hiding grades by hand) Canvas keeps
  * a grade to itself: the teacher sees the score in the grid while the student

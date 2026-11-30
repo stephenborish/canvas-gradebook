@@ -1,4 +1,4 @@
-/* Canvas Gradebook+ - options page.
+/* Gradebook+ - options page.
  * The only place any setting lives; the gradebook itself never grows a toolbar. */
 (function () {
   'use strict';
@@ -1494,7 +1494,7 @@
     var url = URL.createObjectURL(blob);
     var a = document.createElement('a');
     a.href = url;
-    a.download = 'canvas-gradebook-plus-settings-' + payload.exportedAt.slice(0, 10) + '.json';
+    a.download = 'gradebook-plus-settings-' + payload.exportedAt.slice(0, 10) + '.json';
     document.body.appendChild(a);
     a.click();
     a.remove();
