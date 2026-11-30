@@ -7,6 +7,11 @@
  * any day it is falling; otherwise one decision a day, made on the first
  * Canvas page of the day, and most days nothing shows.
  *
+ * Never on a fresh install: the first QUIET_DAYS days on a computer show
+ * nothing at all (a teacher setting the extension up, or taking the welcome
+ * tour, is not shown an effect). And the season's effect plays at most once
+ * a season: leaves once each autumn, lights once each Christmas season.
+ *
  * Pure JS: no DOM and no chrome.* access at load time, so Node unit tests
  * can load and exercise this module directly. */
 (function () {
@@ -17,8 +22,13 @@
   var KINDS = ['snow', 'leaves', 'lights'];
 
   // On a day without snow, the chance that the day's one roll shows the
-  // season's effect (lights or leaves).
-  var SEASON_CHANCE = 0.4;
+  // season's effect (lights or leaves), until it has shown once that season.
+  // Low, so the one showing lands on some day well into the season.
+  var SEASON_CHANCE = 0.15;
+
+  // Days after Hidden Gems first runs on a computer (a fresh install) on
+  // which nothing shows, real snow included.
+  var QUIET_DAYS = 7;
 
   /* The WMO weather codes for the Philadelphia / Malvern area (one per
    * place, as Open-Meteo reports them) to { id: 'snow', heavy }, or null
@@ -52,6 +62,33 @@
     return (m === 8 && day >= 22) || m === 9 || m === 10;
   }
 
+  // Whole days from one dayKey to another.
+  function daysBetween(fromKey, toKey) {
+    var a = String(fromKey).split('-'), b = String(toKey).split('-');
+    var t0 = Date.UTC(+a[0], +a[1] - 1, +a[2]), t1 = Date.UTC(+b[0], +b[1] - 1, +b[2]);
+    if (!isFinite(t0) || !isFinite(t1)) return Infinity;
+    return Math.round((t1 - t0) / 86400000);
+  }
+
+  /* Which season an effect belongs to, so it shows once in it: the autumn's
+   * year, or the year the Christmas season began (6 January is still the
+   * season that began the December before). */
+  function seasonKey(id, d) {
+    var y = d.getFullYear();
+    if (id === 'lights' && d.getMonth() === 0) y -= 1;
+    return String(y);
+  }
+
+  /* Is this computer still in its first QUIET_DAYS days? A record with no
+   * roll at all is a fresh install. A record from before `since` existed
+   * (a roll, but no first day) belongs to a teacher who has had the
+   * extension a while. */
+  function isQuiet(state, now) {
+    if (!state || !state.rolledDay) return true;
+    if (!state.since) return false;
+    return daysBetween(state.since, dayKey(now)) < QUIET_DAYS;
+  }
+
   /* Has today's one roll not been made yet? */
   function rollDue(state, now, opts) {
     var o = opts || {};
@@ -82,18 +119,38 @@
   function decide(state, now, weather, rng) {
     var d = now instanceof Date ? now : new Date(now || Date.now());
     var today = dayKey(d);
-    var snow = weather ? snowKind(weather.codes) : null;
-    if (snow && weatherDue(state, d)) {
-      return { pick: { id: 'snow', opts: { heavy: snow.heavy } }, state: { rolledDay: today, weatherDay: today } };
+    var since = (state && state.since) || (state && state.rolledDay ? null : today);
+    var shown = {};
+    if (state && state.shown && typeof state.shown === 'object') {
+      for (var k in state.shown) if (Object.prototype.hasOwnProperty.call(state.shown, k)) shown[k] = state.shown[k];
     }
+    function next(pick, weatherDay) {
+      if (pick && pick.id !== 'snow') shown[pick.id] = seasonKey(pick.id, d);
+      var st = { rolledDay: today, weatherDay: weatherDay, shown: shown };
+      if (since) st.since = since;
+      return { pick: pick, state: st };
+    }
+    // A fresh install, and the days after it: nothing, real snow included.
+    if (isQuiet(state, d)) {
+      if (!rollDue(state, d) && !weatherDue(state, d)) return null;
+      return next(null, today);
+    }
+    var snow = weather ? snowKind(weather.codes) : null;
+    if (snow && weatherDue(state, d)) return next({ id: 'snow', opts: { heavy: snow.heavy } }, today);
     if (!rollDue(state, d)) return null;
-    // Snow that already showed today is not rolled for again.
-    return { pick: snow ? null : chooseGem(d, rng), state: { rolledDay: today, weatherDay: (state && state.weatherDay) || null } };
+    // Snow that already showed today is not rolled for again, and the
+    // season's effect plays once a season.
+    var pick = snow ? null : chooseGem(d, rng);
+    if (pick && shown[pick.id] === seasonKey(pick.id, d)) pick = null;
+    return next(pick, (state && state.weatherDay) || null);
   }
 
   CGP.hiddenGems = {
     KINDS: KINDS,
     SEASON_CHANCE: SEASON_CHANCE,
+    QUIET_DAYS: QUIET_DAYS,
+    seasonKey: seasonKey,
+    isQuiet: isQuiet,
     snowKind: snowKind,
     dayKey: dayKey,
     isChristmasSeason: isChristmasSeason,
