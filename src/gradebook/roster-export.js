@@ -1,4 +1,4 @@
-/* Canvas Gradebook+ - "Copy Roster" in the Student Name column's "..." menu.
+/* Gradebook+ - "Copy Roster" in the Student Name column's "..." menu.
  *
  * Canvas has no way to get a class list out of the gradebook short of an
  * export of every grade. This adds one item, at the top, to the Student Name

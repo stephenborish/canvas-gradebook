@@ -1,4 +1,4 @@
-Canvas Gradebook+ - Hidden Gems: third-party code and assets
+Gradebook+ - Hidden Gems: third-party code and assets
 =============================================================
 
 The three Hidden Gems effects (src/gems/*.js) are adapted from the open-source

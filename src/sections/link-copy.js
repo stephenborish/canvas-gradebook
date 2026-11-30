@@ -1,4 +1,4 @@
-/* Canvas Gradebook+ - copy external links from a module to the other
+/* Gradebook+ - copy external links from a module to the other
  * classes.
  *
  * An "External URL" item in a module (a link to a video, a simulation, a

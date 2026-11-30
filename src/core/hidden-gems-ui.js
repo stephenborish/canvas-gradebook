@@ -1,4 +1,4 @@
-/* Canvas Gradebook+ - Hidden Gems: the stage and the controller.
+/* Gradebook+ - Hidden Gems: the stage and the controller.
  *
  * Three rare, short effects over the Canvas page the teacher is on, each
  * adapted from an open-source project (see src/assets/gems/LICENSES.txt):

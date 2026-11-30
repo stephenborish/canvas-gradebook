@@ -1,4 +1,4 @@
-/* Canvas Gradebook+ - entry point.
+/* Gradebook+ - entry point.
  *
  * Decides which page we are on, waits for Canvas to render its grid, then wires
  * the controllers together. All repainting funnels through one rAF-batched

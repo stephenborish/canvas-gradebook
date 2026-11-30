@@ -1,4 +1,4 @@
-/* Canvas Gradebook+ - Studio's class list, passed between frames of a tab.
+/* Gradebook+ - Studio's class list, passed between frames of a tab.
  *
  * Studio (a frame on <school>.instructuremedia.com inside a Canvas page)
  * knows who watched a video but not who is in the class. The extension's

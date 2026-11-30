@@ -1,4 +1,4 @@
-/* Canvas Gradebook+ - turn a course roster into text a teacher can paste.
+/* Gradebook+ - turn a course roster into text a teacher can paste.
  *
  * Pure functions, no DOM: roster-export.js asks Canvas for the students and
  * hands them here, and gets back the same rows three ways - tab-separated

@@ -1,4 +1,4 @@
-/* Canvas Gradebook+ - "Find my calendar link for me" (options page, Class
+/* Gradebook+ - "Find my calendar link for me" (options page, Class
  * Schedule).
  *
  * Teachers' class periods live in a calendar their school puts in their
@@ -198,7 +198,7 @@
         document.body.appendChild(banner);
       }
       banner.style.background = ok === false ? '#b91c1c' : ok ? '#0b7a45' : '#0374b5';
-      banner.textContent = 'Canvas Gradebook+: ' + text;
+      banner.textContent = 'Gradebook+: ' + text;
     }
     function highlight(el) {
       if (!el) return;

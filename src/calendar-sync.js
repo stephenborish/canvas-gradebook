@@ -1,4 +1,4 @@
-/* Canvas Gradebook+ - fetching the teacher's class-schedule calendar.
+/* Gradebook+ - fetching the teacher's class-schedule calendar.
  *
  * The Assign To schedule picker and the options page ask for the calendar
  * through a 'cgp.calendar.refresh' message; this fetches the feed (a content

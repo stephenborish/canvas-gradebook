@@ -1,4 +1,4 @@
-/* Canvas Gradebook+ - a tidier Grade Detail Tray.
+/* Gradebook+ - a tidier Grade Detail Tray.
  *
  * Canvas's tray stacks its Status radios (None / Late / Missing / Excused,
  * plus any custom statuses) one per row, each a full-width band, and puts the

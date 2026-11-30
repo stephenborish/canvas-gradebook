@@ -1,4 +1,4 @@
-/* Canvas Gradebook+ - connecting the class-schedule calendar, as one action.
+/* Gradebook+ - connecting the class-schedule calendar, as one action.
  *
  * Connect calendar (options page, Class Schedule) does everything in one
  * click, and says "Connected" only when every step worked:

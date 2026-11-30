@@ -1,4 +1,4 @@
-/* Canvas Gradebook+ - Canvas REST client.
+/* Gradebook+ - Canvas REST client.
  *
  * Uses the instructor's existing authenticated Canvas session:
  *   - same-origin fetch with credentials, so no API token is ever requested

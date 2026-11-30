@@ -1,4 +1,4 @@
-/* Canvas Gradebook+ - what the options page's Save button may claim.
+/* Gradebook+ - what the options page's Save button may claim.
  *
  * The page shows "Saved" only for what storage has accepted. Three rules:
  *

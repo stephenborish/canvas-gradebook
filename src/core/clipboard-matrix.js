@@ -1,4 +1,4 @@
-/* Canvas Gradebook+ - pure clipboard parsing.
+/* Gradebook+ - pure clipboard parsing.
  *
  * Excel / Google Sheets copy as TSV: tab = next column, newline = next row.
  * A single line of space separated values is treated as a column, because that

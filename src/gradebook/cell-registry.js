@@ -1,4 +1,4 @@
-/* Canvas Gradebook+ - registry of rendered cells.
+/* Gradebook+ - registry of rendered cells.
  *
  * Keeps the most recent identity for every rendered cell element and the paint
  * signature already applied to it, so repainting after a Canvas rerender only

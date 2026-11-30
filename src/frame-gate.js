@@ -1,4 +1,4 @@
-/* Canvas Gradebook+ - what a frame inside a course page gets.
+/* Gradebook+ - what a frame inside a course page gets.
  *
  * The page's content scripts (about 0.7 MB of script on a course page,
  * 1.7 MB on the gradebook and SpeedGrader - see script-manifest.js - and

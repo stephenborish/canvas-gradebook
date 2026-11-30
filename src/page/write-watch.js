@@ -1,4 +1,4 @@
-/* Canvas Gradebook+ - page-world watcher for Canvas's own submission writes.
+/* Gradebook+ - page-world watcher for Canvas's own submission writes.
  *
  * Registered (manifest.json / background.js) as a MAIN-world document_start
  * script on the gradebook AND on SpeedGrader. Content scripts run in an

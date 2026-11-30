@@ -1,4 +1,4 @@
-/* Canvas Gradebook+ - shared utilities, settings and diagnostics.
+/* Gradebook+ - shared utilities, settings and diagnostics.
  * Loaded first in every content-script entry. Nothing here touches the DOM or the
  * chrome.* APIs at load time, so the pure logic can also be loaded inside a Node
  * vm for unit tests. */

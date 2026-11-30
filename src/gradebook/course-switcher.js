@@ -1,4 +1,4 @@
-/* Canvas Gradebook+ - jump to another course's gradebook.
+/* Gradebook+ - jump to another course's gradebook.
  *
  * Rather than adding a bar or a toolbar, the course name already sitting in the
  * Canvas breadcrumb becomes a dropdown: click it, type a few letters, hit

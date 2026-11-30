@@ -1,4 +1,4 @@
-/* Canvas Gradebook+ - keeps the hidden Test Student row out of the grades.
+/* Gradebook+ - keeps the hidden Test Student row out of the grades.
  *
  * Canvas's Student View "Test Student" is a real enrollment with real
  * submissions, and its scores count wherever Canvas averages a column. When

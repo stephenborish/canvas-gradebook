@@ -1,4 +1,4 @@
-/* Canvas Gradebook+ - keyboard grading and spreadsheet navigation.
+/* Gradebook+ - keyboard grading and spreadsheet navigation.
  *
  * M = Missing, written to Canvas instantly; pressed again it is removed. L =
  * Late, same shape; pressed again it is removed. E = Excused. Missing and

@@ -1,4 +1,4 @@
-/* Canvas Gradebook+ - "Copy to other classes": post an item to every
+/* Gradebook+ - "Copy to other classes": post an item to every
  * linked class ("section" in the code) in one go.
  *
  * A teacher with three periods of the same course (three Canvas courses, not

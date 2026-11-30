@@ -1,4 +1,4 @@
-/* Canvas Gradebook+ - test harness.
+/* Gradebook+ - test harness.
  *
  * The core modules are deliberately free of DOM and chrome.* access at load
  * time, so they can be loaded straight into this Node process with node:vm and

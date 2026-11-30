@@ -1,4 +1,4 @@
-/* Canvas Gradebook+ - a tidier SpeedGrader sidebar.
+/* Gradebook+ - a tidier SpeedGrader sidebar.
  *
  * With `speedgraderTidyComments` on (html.cgp-sg-tidy), SpeedGrader's
  * right-hand panel becomes a grey panel of white cards - Submission,

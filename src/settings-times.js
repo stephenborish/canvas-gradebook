@@ -1,4 +1,4 @@
-/* Canvas Gradebook+ - which computers Chrome sync reaches.
+/* Gradebook+ - which computers Chrome sync reaches.
  *
  * Settings live in chrome.storage.sync, which Chrome carries to every
  * computer signed in to the same Google account with sync on (and

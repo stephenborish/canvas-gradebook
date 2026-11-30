@@ -1,4 +1,4 @@
-/* Canvas Gradebook+ - bulk grade paste.
+/* Gradebook+ - bulk grade paste.
  *
  * Copy a column or a rectangular block out of Excel / Google Sheets, click a
  * cell, paste. Newlines walk down students, tabs walk across assignments, and

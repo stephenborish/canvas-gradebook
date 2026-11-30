@@ -1,4 +1,4 @@
-/* Canvas Gradebook+ - the student overview.
+/* Gradebook+ - the student overview.
  *
  * Clicking a student's name in the gradebook opens one panel that answers
  * "how is this student doing?" at a glance: their grade, what is missing and

@@ -1,4 +1,4 @@
-/* Canvas Gradebook+ - the copy of the settings kept in the teacher's own
+/* Gradebook+ - the copy of the settings kept in the teacher's own
  * Canvas account.
  *
  * Settings and snippets are saved to chrome.storage.sync, which Chrome

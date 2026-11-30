@@ -1,4 +1,4 @@
-/* Canvas Gradebook+ - pure comment analysis.
+/* Gradebook+ - pure comment analysis.
  *
  * The gradebook indicator must mean "I left feedback here", never "this
  * submission has comments". Every decision is made by comparing each comment's

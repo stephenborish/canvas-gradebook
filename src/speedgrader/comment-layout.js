@@ -1,4 +1,4 @@
-/* Canvas Gradebook+ - a tidier SpeedGrader comment box.
+/* Gradebook+ - a tidier SpeedGrader comment box.
  *
  * SpeedGrader's comment box is a tall rich-text editor whose formatting
  * buttons hide behind a "more" button, a status bar under it, and a loose,

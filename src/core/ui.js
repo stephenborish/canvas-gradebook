@@ -1,4 +1,4 @@
-/* Canvas Gradebook+ - small messages at the bottom of the page.
+/* Gradebook+ - small messages at the bottom of the page.
  *   toast:  a transient message for write failures and bulk results. One at
  *           a time (a new one replaces it); it disappears on its own.
  *   notice: a message that asks the teacher to decide something. It sits

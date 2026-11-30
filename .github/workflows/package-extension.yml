@@ -1,4 +1,4 @@
-# Canvas Gradebook+ - "Package for Chrome Web Store" button.
+# Gradebook+ - "Package for Chrome Web Store" button.
 #
 # GitHub → Actions → Package for Chrome Web Store → Run workflow.
 # Runs the tests, checks every file the extension loads is there and the
@@ -40,7 +40,7 @@ jobs:
       - name: Save the zip (Artifacts, kept 90 days)
         uses: actions/upload-artifact@v4
         with:
-          name: canvas-gradebook-plus-${{ steps.pkg.outputs.version }}
+          name: gradebook-plus-${{ steps.pkg.outputs.version }}
           path: dist/package/
           if-no-files-found: error
           retention-days: 90
@@ -56,8 +56,8 @@ jobs:
             gh release upload "v$VERSION" "$ZIP" --clobber
           else
             gh release create "v$VERSION" "$ZIP" --target "$GITHUB_SHA" \
-              --title "Canvas Gradebook+ $VERSION" \
-              --notes "Zip for the Chrome Web Store, built from ${GITHUB_SHA::7}. Upload it as is: Developer Dashboard → Canvas Gradebook+ → Package → Upload new package."
+              --title "Gradebook+ $VERSION" \
+              --notes "Zip for the Chrome Web Store, built from ${GITHUB_SHA::7}. Upload it as is: Developer Dashboard → Gradebook+ → Package → Upload new package."
           fi
 
       - name: Where to find it
@@ -68,14 +68,14 @@ jobs:
           RELEASE: ${{ inputs.release }}
         run: |
           {
-            echo "## Canvas Gradebook+ $VERSION is packaged"
+            echo "## Gradebook+ $VERSION is packaged"
             echo
             echo "$FILES files, $KB KB. Tests passed and every file the extension loads is included."
             echo
-            echo "1. Scroll down to **Artifacts** on this page and click **canvas-gradebook-plus-$VERSION** to download the zip."
+            echo "1. Scroll down to **Artifacts** on this page and click **gradebook-plus-$VERSION** to download the zip."
             if [ "$RELEASE" = "true" ]; then
               echo "   (It is also saved under **Releases** as v$VERSION.)"
             fi
-            echo "2. Upload that zip as it is (don't unzip it): [Chrome Web Store Developer Dashboard](https://chrome.google.com/webstore/devconsole) → Canvas Gradebook+ → **Package** → **Upload new package**."
+            echo "2. Upload that zip as it is (don't unzip it): [Chrome Web Store Developer Dashboard](https://chrome.google.com/webstore/devconsole) → Gradebook+ → **Package** → **Upload new package**."
             echo "3. The Web Store only accepts a version higher than the one it has. If it refuses, raise the version in manifest.json (its only source) and run this again."
           } >> "$GITHUB_STEP_SUMMARY"

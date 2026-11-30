@@ -1,6 +1,6 @@
-/* Canvas Gradebook+ - course navigation menu controller.
+/* Gradebook+ - course navigation menu controller.
  *
- * In Canvas Gradebook, clicking the hamburger icon (course navigation toggle)
+ * In the Canvas gradebook, clicking the hamburger icon (course navigation toggle)
  * often opens an empty/blank panel because Canvas does not server-render the
  * course tabs on the gradebook route. This controller fetches the course's
  * configured navigation tabs via Canvas's REST API (/api/v1/courses/:id/tabs),

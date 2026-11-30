@@ -1,4 +1,4 @@
-/* Canvas Gradebook+ - what "waiting to be posted" means.
+/* Gradebook+ - what "waiting to be posted" means.
  *
  * Canvas can hold a grade back from the student: with a manual posting policy
  * (and for anything hidden by hand) the teacher sees the score in the grid

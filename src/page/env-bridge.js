@@ -1,4 +1,4 @@
-/* Canvas Gradebook+ - page-world bridge for the gradebook.
+/* Gradebook+ - page-world bridge for the gradebook.
  *
  * Registered (manifest.json / background.js) as a MAIN-world document_start
  * script on gradebook URLs only. Content scripts run in an isolated world and

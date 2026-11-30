@@ -1,4 +1,4 @@
-/* Canvas Gradebook+ - SpeedGrader draft protection.
+/* Gradebook+ - SpeedGrader draft protection.
  *
  * Typed-but-unsent submission comments are the easiest thing to lose in
  * SpeedGrader: one stray navigation and the text is gone. This autosaves the

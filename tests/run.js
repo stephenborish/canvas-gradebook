@@ -1,4 +1,4 @@
-/* Canvas Gradebook+ - test entry point.
+/* Gradebook+ - test entry point.
  *   node tests/run.js
  * Exits non-zero if anything fails, so it can gate a release. */
 'use strict';

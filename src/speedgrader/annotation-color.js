@@ -1,4 +1,4 @@
-/* Canvas Gradebook+ - red by default for Free Draw and Point annotations.
+/* Gradebook+ - red by default for Free Draw and Point annotations.
  *
  * Runs inside DocViewer, the frame SpeedGrader shows a submitted file in
  * (Canvas's annotation tools: point, highlight, text, strikeout, free draw,

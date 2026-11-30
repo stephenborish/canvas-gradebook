@@ -1,4 +1,4 @@
-/* Canvas Gradebook+ - "Class list" on a Studio video's Insights.
+/* Gradebook+ - "Class list" on a Studio video's Insights.
  *
  * Studio's Insights tab lists the people who watched a video. Teachers also
  * need the ones who didn't. When Studio's page loads a video's viewers

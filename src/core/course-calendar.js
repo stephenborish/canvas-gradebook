@@ -1,4 +1,4 @@
-/* Canvas Gradebook+ - the teacher's class schedule, read from a calendar.
+/* Gradebook+ - the teacher's class schedule, read from a calendar.
  *
  * The teacher gives the address of a calendar (a Google Calendar's iCal
  * address, or any other .ics feed) that holds their classes. The service

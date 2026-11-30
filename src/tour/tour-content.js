@@ -1,4 +1,4 @@
-/* Canvas Gradebook+ - the tutorials: what each stop says, the small
+/* Gradebook+ - the tutorials: what each stop says, the small
  * illustration beside it, and which element of the real page it points at.
  * The list of tutorials, their titles and where each runs is in
  * tour-state.js (TourState.SECTIONS); `paths` below gives each one's stops.

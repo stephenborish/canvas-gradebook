@@ -1,4 +1,4 @@
-/* Canvas Gradebook+ - whole-cell gestures.
+/* Gradebook+ - whole-cell gestures.
  *
  * Two small behaviours that make the grid feel like a spreadsheet rather than
  * a web page:

@@ -1,4 +1,4 @@
-/* Canvas Gradebook+ - relays "this submission changed" between course tabs.
+/* Gradebook+ - relays "this submission changed" between course tabs.
  *
  * A tab that saved a submission (live-sync.js) sends {type, courseId,
  * cells: [{assignmentId, userId}]} to the service worker; this passes it on

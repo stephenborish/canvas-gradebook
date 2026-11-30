@@ -1,4 +1,4 @@
-/* Canvas Gradebook+ - Hidden Gems: autumn leaves.
+/* Gradebook+ - Hidden Gems: autumn leaves.
  *
  * Adapted from falling-animation by phongdh
  * (https://github.com/phong-baruby/falling-package, MIT; see
