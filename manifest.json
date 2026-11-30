@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "Canvas Gradebook+",
+  "name": "Gradebook+",
   "version": "1.38.1",
   "author": "stephenborish",
   "description": "Grade faster in Canvas: see your feedback at a glance, grade like a spreadsheet, post grades in one click, pick due times by class.",
@@ -22,7 +22,7 @@
     "type": "module"
   },
   "action": {
-    "default_title": "Canvas Gradebook+ settings",
+    "default_title": "Gradebook+ settings",
     "default_icon": {
       "16": "icons/icon16.png",
       "32": "icons/icon32.png",
