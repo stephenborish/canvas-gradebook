@@ -165,11 +165,9 @@ html.cgp-dash .cgp-dash-time--later {
   font-weight: 600;
   color: #4a5862;
 }
-/* Locked first or last: a lock, in the brand colour. */
-html.cgp-dash .cgp-dash-time--pinned { color: var(--cgp-brand); }
-html.cgp-dash .cgp-dash-time--pinned .cgp-dash-time__lock { display: inline-flex; color: var(--cgp-brand); }
-/* Neither a time nor a lock: only a lock button, shown when the card is
- * pointed at (or the button has the keyboard). */
+/* No time to show (locked first or last, or not on the calendar): only a
+ * lock button, shown when the card is pointed at (or the button has the
+ * keyboard) - in the brand colour when the card is locked. */
 html.cgp-dash .cgp-dash-time--idle {
   width: 26px;
   padding: 0;
@@ -177,6 +175,7 @@ html.cgp-dash .cgp-dash-time--idle {
   opacity: 0;
 }
 html.cgp-dash .cgp-dash-time--idle .cgp-dash-time__lock { display: inline-flex; }
+html.cgp-dash .cgp-dash-time--pinned .cgp-dash-time__lock { color: var(--cgp-brand); }
 html.cgp-dash .cgp-dash-time--idle .cgp-dash-time__text,
 html.cgp-dash .cgp-dash-time--idle .cgp-dash-time__caret { display: none; }
 html.cgp-dash .cgp-dash-card:hover .cgp-dash-time--idle,

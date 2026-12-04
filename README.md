@@ -399,7 +399,7 @@ Domains** and **Class Schedule**:
   box, and are never saved. Shown only to someone who teaches a course.
 - **Classes in the order they meet** — with a class calendar connected (see *Class schedule*
   below), the course cards are put in the order today's classes meet: your first class is the first
-  card, then the next, and each card shows its start time. On a day with no classes (a weekend), the
+  card, then the next, and each card shows when its class starts and ends ("8:05 – 8:50 AM"). On a day with no classes (a weekend), the
   next school day's order is used. A course you don't teach that day (an A/B rotation) goes to the
   very end of the list, in the order it next meets, with that day and time on its card ("Tue 2:00
   PM"); a course the calendar never names (an advisory, say) sits just before those, in Canvas's own
@@ -407,9 +407,9 @@ Domains** and **Class Schedule**:
 - **Lock a card in place** — click a card's time to choose **Order by class time** (the default),
   **Always first**, or **Always last**. A locked card keeps that place every day, whatever the
   calendar says — useful for a homework block or study hall that is on the calendar before every
-  class but that you never open in Canvas. A card with no time shows a small lock button when you
-  point at it. Locked cards show a lock and "Always first/last"; the choice is saved with your other
-  Gradebook+ settings, so it follows you to other computers.
+  class but that you never open in Canvas. A locked card shows no time; point at it (or at any card
+  with no time) to get a small lock button that opens the same choices. The choice is saved with your
+  other Gradebook+ settings, so it follows you to other computers.
 
 With **no calendar connected, the cards are left exactly as Canvas shows them.** The new order is
 for display only: Canvas's own saved card order (the one dragging a card changes) is never

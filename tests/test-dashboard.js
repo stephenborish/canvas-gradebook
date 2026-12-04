@@ -231,7 +231,7 @@ suite('dashboard: the page', (test) => {
     ctrl.apply();
     // Bio 8:05 -> 0, Physics 9:10 -> 1, Chem 12:30 -> 2, Advisory (never) -> 3
     a.deep(orders(page), ['2', '0', '1', '3']);
-    a.eq(tagText(page.cards['2']), '8:05 AM');
+    a.eq(tagText(page.cards['2']), '8:05 – 8:50 AM', 'start and end');
     a.ok(/AP Bio P1/.test(timeTag(page.cards['2']).title), 'says which calendar class it is');
     a.eq(tagText(page.cards['4']), '', 'a course the calendar never names gets no time');
     a.ok(timeTag(page.cards['4']).classList.contains('cgp-dash-time--idle'), '...only a lock button, shown on hover');
@@ -266,8 +266,9 @@ suite('dashboard: the page', (test) => {
     a.deep(saved[0].dashboardPins, [{ origin: 'https://school.instructure.com', courseId: '2', at: 'last', name: 'AP Biology - P1 (2026-27)' }]);
     // Physics 9:10 -> 0, Chem 12:30 -> 1, Advisory -> 2, Bio (locked last) -> 3
     a.deep(orders(page), ['1', '3', '0', '2']);
-    a.eq(tagText(page.cards['2']), 'Always last');
+    a.eq(tagText(page.cards['2']), '', 'a locked card shows no time');
     a.ok(timeTag(page.cards['2']).classList.contains('cgp-dash-time--pinned'));
+    a.ok(timeTag(page.cards['2']).classList.contains('cgp-dash-time--idle'), '...only the lock button, on hover');
     a.ok(/8:05/.test(timeTag(page.cards['2']).title), 'its class time is still in the tooltip');
     // ...and back to class time.
     timeTag(page.cards['2']).click();
@@ -276,7 +277,7 @@ suite('dashboard: the page', (test) => {
     again[0].click();
     a.deep(saved[1].dashboardPins, []);
     a.deep(orders(page), ['2', '0', '1', '3']);
-    a.eq(tagText(page.cards['2']), '8:05 AM');
+    a.eq(tagText(page.cards['2']), '8:05 – 8:50 AM', 'start and end');
   }));
 
   test('a card the calendar never names can be locked first from its lock button', () => withPage(({ CGP, doc, page, ctrl, values }) => {
@@ -286,8 +287,8 @@ suite('dashboard: the page', (test) => {
     timeTag(page.cards['4']).click();
     doc.querySelector('.cgp-dash-pinmenu').querySelectorAll('.cgp-dash-pinmenu__item')[1].click();
     a.deep(orders(page), ['3', '1', '2', '0'], 'Advisory first, then the day’s classes');
-    a.eq(tagText(page.cards['4']), 'Always first');
-    a.ok(!timeTag(page.cards['4']).classList.contains('cgp-dash-time--idle'), 'shown all the time once locked');
+    a.eq(tagText(page.cards['4']), '');
+    a.ok(timeTag(page.cards['4']).classList.contains('cgp-dash-time--pinned'), 'marked locked');
   }));
 
   test('a lock saved on another Canvas is not applied here; Escape closes the menu', () => withPage(({ CGP, doc, page, ctrl, values }) => {

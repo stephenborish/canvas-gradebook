@@ -17,7 +17,8 @@
  *    A card can be locked in place - "Always first" or "Always last" - for a
  *    course the calendar would otherwise put somewhere unhelpful every day (a
  *    homework block, a study hall). The card's time is a button that offers
- *    the choice; a card with no time shows a lock button when pointed at.
+ *    the choice; a locked card, or one with no time, shows only a lock
+ *    button when pointed at.
  *    Saved as the dashboardPins setting, so it follows the teacher to other
  *    computers.
  *
@@ -368,10 +369,11 @@
     this.ordered = false;
   };
 
-  /** "8:05 AM", or "Tue 8:05 AM" for a day other than today. */
+  /** "8:05 – 8:50 AM" for a class on the day being ordered (with its
+   * weekday when that is not today), "Tue 8:05 AM" for a later day. */
   P.timeText = function (slot, plan) {
     var cal = C();
-    var clock = cal.formatClock(slot.start);
+    var clock = slot.offset === 0 && slot.end ? cal.formatRange(slot.start, slot.end) : cal.formatClock(slot.start);
     if (slot.date === plan.today) return clock;
     var wd = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][cal.weekday(slot.date)];
     return wd + ' ' + clock;
@@ -383,13 +385,14 @@
     '<path fill="currentColor" d="M3.2 5.7a.75.75 0 0 1 1.06 0L8 9.44l3.74-3.74a.75.75 0 1 1 1.06 1.06l-4.27 4.27a.75.75 0 0 1-1.06 0L3.2 6.76a.75.75 0 0 1 0-1.06Z"/></svg>';
 
   /* When the card's class meets, on its picture: the reason for its place.
-   * It is also the button that locks the card in place; a locked card says
-   * so instead, and a card with neither shows just a lock when pointed at. */
+   * It is also the button that locks the card in place. A locked card, or
+   * one the calendar never names, shows no time: just a lock button when
+   * pointed at. */
   P.label = function (card, slot, plan, tz, pin) {
     var head = card.el.querySelector('.ic-DashboardCard__header') || card.el;
     var tag = head.querySelector(':scope > .cgp-dash-time');
     var cal = C();
-    var text = pin === 'first' ? 'Always first' : pin === 'last' ? 'Always last' : slot ? this.timeText(slot, plan) : '';
+    var text = !pin && slot ? this.timeText(slot, plan) : '';
     var about;
     if (slot) {
       var when = slot.date === plan.today ? 'today' : cal.formatDay(slot.date);
@@ -431,7 +434,7 @@
     tag.setAttribute('data-cgp-name', card.names[0] || '');
     tag.classList.toggle('cgp-dash-time--later', !pin && !!slot && (slot.offset > 0 || slot.date !== plan.today));
     tag.classList.toggle('cgp-dash-time--pinned', !!pin);
-    tag.classList.toggle('cgp-dash-time--idle', !pin && !slot);
+    tag.classList.toggle('cgp-dash-time--idle', !text);
     var words = tag.querySelector('.cgp-dash-time__text');
     if (words && words.textContent !== text) words.textContent = text;
     if (tag.title !== title) tag.title = title;
