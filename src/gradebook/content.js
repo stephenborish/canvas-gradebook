@@ -12,7 +12,7 @@
 
   var OURS = /(^|\s)cgp-/;
   // Settings that only remember how a panel was last laid out.
-  var PANEL_ONLY_SETTINGS = ['rosterPrefs', 'groupPrefs'];
+  var PANEL_ONLY_SETTINGS = ['rosterPrefs', 'groupPrefs', 'dashboardPins'];
 
   function isOurNode(node) {
     if (!node) return false;

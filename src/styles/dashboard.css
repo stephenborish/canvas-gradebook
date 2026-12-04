@@ -114,25 +114,132 @@ html.cgp-dash .cgp-dash-reflow {
 html.cgp-dash .cgp-dash-anchor { position: relative; }
 
 /* When the card's class meets, on the card's picture (top left; Canvas's
- * own menu button is top right). */
+ * own menu button is top right). It is a button: it opens "where this card
+ * goes" (by class time, always first, always last). */
 html.cgp-dash .cgp-dash-time {
   position: absolute;
   top: 8px;
   left: 8px;
   z-index: 2;
-  padding: 2px 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  box-sizing: border-box;
+  height: 22px;
+  margin: 0;
+  padding: 0 6px 0 8px;
+  font: inherit;
   font-size: 12px;
   font-weight: 700;
   line-height: 18px;
   white-space: nowrap;
   color: #1a232b;
   background: rgba(255, 255, 255, 0.94);
+  border: 0;
   border-radius: 999px;
   box-shadow: 0 1px 2px rgba(19, 33, 44, 0.25);
+  cursor: pointer;
   pointer-events: auto;
+  transition: box-shadow 100ms ease, opacity 120ms ease;
 }
+html.cgp-dash .cgp-dash-time:hover,
+html.cgp-dash .cgp-dash-time[aria-expanded="true"] {
+  background: #fff;
+  box-shadow: 0 0 0 2px rgba(3, 116, 181, 0.55), 0 1px 3px rgba(19, 33, 44, 0.3);
+}
+html.cgp-dash .cgp-dash-time:focus { outline: none; }
+html.cgp-dash .cgp-dash-time:focus-visible {
+  box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--cgp-brand);
+}
+html.cgp-dash .cgp-dash-time__lock,
+html.cgp-dash .cgp-dash-time__caret {
+  display: inline-flex;
+  color: #4a5862;
+}
+html.cgp-dash .cgp-dash-time__lock { display: none; }
+html.cgp-dash .cgp-dash-time__caret { opacity: 0.55; }
+html.cgp-dash .cgp-dash-time:hover .cgp-dash-time__caret,
+html.cgp-dash .cgp-dash-time[aria-expanded="true"] .cgp-dash-time__caret { opacity: 1; }
 /* A class that meets on a later day, not today. */
 html.cgp-dash .cgp-dash-time--later {
   font-weight: 600;
   color: #4a5862;
+}
+/* Locked first or last: a lock, in the brand colour. */
+html.cgp-dash .cgp-dash-time--pinned { color: var(--cgp-brand); }
+html.cgp-dash .cgp-dash-time--pinned .cgp-dash-time__lock { display: inline-flex; color: var(--cgp-brand); }
+/* Neither a time nor a lock: only a lock button, shown when the card is
+ * pointed at (or the button has the keyboard). */
+html.cgp-dash .cgp-dash-time--idle {
+  width: 26px;
+  padding: 0;
+  justify-content: center;
+  opacity: 0;
+}
+html.cgp-dash .cgp-dash-time--idle .cgp-dash-time__lock { display: inline-flex; }
+html.cgp-dash .cgp-dash-time--idle .cgp-dash-time__text,
+html.cgp-dash .cgp-dash-time--idle .cgp-dash-time__caret { display: none; }
+html.cgp-dash .cgp-dash-card:hover .cgp-dash-time--idle,
+html.cgp-dash .cgp-dash-card:focus-within .cgp-dash-time--idle,
+html.cgp-dash .cgp-dash-time--idle[aria-expanded="true"] { opacity: 1; }
+
+/* "Where this card goes". */
+html.cgp-dash .cgp-dash-pinmenu {
+  position: fixed;
+  z-index: 100001;
+  box-sizing: border-box;
+  min-width: 200px;
+  max-width: 280px;
+  padding: 6px;
+  background: var(--cgp-surface);
+  border: 1px solid var(--cgp-line);
+  border-radius: var(--cgp-radius);
+  box-shadow: var(--cgp-shadow);
+  font-size: 13px;
+  color: var(--cgp-ink);
+}
+html.cgp-dash .cgp-dash-pinmenu__head {
+  padding: 4px 8px 6px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--cgp-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+html.cgp-dash .cgp-dash-pinmenu__item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  box-sizing: border-box;
+  width: 100%;
+  margin: 0;
+  padding: 6px 8px;
+  font: inherit;
+  text-align: left;
+  color: inherit;
+  background: none;
+  border: 0;
+  border-radius: 5px;
+  cursor: pointer;
+}
+html.cgp-dash .cgp-dash-pinmenu__item::before {
+  content: "";
+  flex: 0 0 14px;
+  height: 14px;
+  text-align: center;
+  font-weight: 700;
+  line-height: 14px;
+  color: var(--cgp-brand);
+}
+html.cgp-dash .cgp-dash-pinmenu__item[aria-checked="true"]::before { content: "\2713"; }
+html.cgp-dash .cgp-dash-pinmenu__item[aria-checked="true"] { font-weight: 600; }
+html.cgp-dash .cgp-dash-pinmenu__item:hover,
+html.cgp-dash .cgp-dash-pinmenu__item:focus { outline: none; background: var(--cgp-brand-wash); }
+html.cgp-dash .cgp-dash-pinmenu__note {
+  margin-top: 4px;
+  padding: 6px 8px 2px;
+  font-size: 11.5px;
+  color: var(--cgp-muted);
+  border-top: 1px solid #e8ebed;
 }

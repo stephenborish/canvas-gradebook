@@ -108,6 +108,31 @@ suite('dashboard: the order the day’s classes meet', (test) => {
     a.deep(p.order, ['1', '2', '3', '4', '5']);
     a.deep(Object.keys(p.slots), []);
   });
+
+  test('a card locked last stays last, even when its class is the first of the day', () => {
+    const CGP = load();
+    // "Service Squad" (a homework block) is on the calendar before every class.
+    const occ = OCC.concat([{ d: '2026-11-30', s: '07:30', e: '08:00', z: NY, t: 'Service Squad' }]);
+    const list = COURSES.concat([{ id: '6', names: ['Service Squad'] }]);
+    const free = CGP.classOrder.plan(occ, list, { tz: NY, now: at('2026-11-30') });
+    a.eq(free.order[0], '6', 'by class time it would be first');
+    const p = CGP.classOrder.plan(occ, list, { tz: NY, now: at('2026-11-30'), pins: { 6: 'last' } });
+    a.deep(p.order, ['2', '3', '1', '4', '5', '6']);
+    a.eq(p.slots['6'].start, '07:30', 'its time is still known');
+  });
+
+  test('locked first goes before every class; several locked cards keep Canvas’s order', () => {
+    const CGP = load();
+    const p = CGP.classOrder.plan(OCC, COURSES, { tz: NY, now: at('2026-11-30'), pins: { 4: 'first', 5: 'last', 3: 'last', 1: 'first' } });
+    // locked first (Canvas order 1, 4), Bio today, then locked last (3, 5).
+    a.deep(p.order, ['1', '4', '2', '3', '5']);
+  });
+
+  test('locking does not depend on a match: an unnamed course can be locked too', () => {
+    const CGP = load();
+    const p = CGP.classOrder.plan(OCC, COURSES, { tz: NY, now: at('2026-11-30'), pins: { 4: 'last' } });
+    a.deep(p.order, ['2', '3', '1', '5', '4'], 'Advisory now after even Spanish (not today)');
+  });
 });
 
 /* ------------------------------------------------------------- the page */
@@ -150,7 +175,7 @@ function withPage(fn, pageOpts) {
   const F = domshim.FakeElement;
   const saved = { location: globalThis.location, chrome: globalThis.chrome, window: globalThis.window };
   const sent = [];
-  globalThis.location = { pathname: '/' };
+  globalThis.location = { pathname: '/', origin: 'https://school.instructure.com' };
   globalThis.window = { location: { href: '' }, innerWidth: 1200, addEventListener() {} };
   globalThis.chrome = {
     runtime: { sendMessage: (m, cb) => { sent.push(m); if (cb) cb(); } },
@@ -183,6 +208,12 @@ function timeTag(card) {
   return card.querySelector('.cgp-dash-time');
 }
 
+function tagText(card) {
+  const t = timeTag(card);
+  const w = t && t.querySelector('.cgp-dash-time__text');
+  return w ? w.textContent : null;
+}
+
 suite('dashboard: the page', (test) => {
   test('no calendar connected: the cards are exactly as Canvas drew them', () => withPage(({ page, ctrl }) => {
     ctrl.apply();
@@ -200,12 +231,95 @@ suite('dashboard: the page', (test) => {
     ctrl.apply();
     // Bio 8:05 -> 0, Physics 9:10 -> 1, Chem 12:30 -> 2, Advisory (never) -> 3
     a.deep(orders(page), ['2', '0', '1', '3']);
-    a.eq(timeTag(page.cards['2']).textContent, '8:05 AM');
+    a.eq(tagText(page.cards['2']), '8:05 AM');
     a.ok(/AP Bio P1/.test(timeTag(page.cards['2']).title), 'says which calendar class it is');
-    a.eq(timeTag(page.cards['4']), null, 'a course the calendar never names gets no time');
+    a.eq(tagText(page.cards['4']), '', 'a course the calendar never names gets no time');
+    a.ok(timeTag(page.cards['4']).classList.contains('cgp-dash-time--idle'), '...only a lock button, shown on hover');
     ctrl.apply();
     a.eq(page.cards['2'].querySelectorAll('.cgp-dash-time').length, 1, 'applying again adds nothing');
   }));
+
+  test('a card’s time opens “where this card goes”; Always last moves it to the end and is saved', () => withPage(({ CGP, doc, page, ctrl, values }) => {
+    values.courseCalendarUrl = URL;
+    ctrl.calendar = calendarRecord(CGP);
+    const saved = [];
+    ctrl.settings.save = (patch) => {
+      saved.push(patch);
+      ctrl.settings.values = CGP.sanitizeSettings(Object.assign({}, ctrl.settings.values, patch));
+      return Promise.resolve(ctrl.settings.values);
+    };
+    ctrl.apply();
+    a.deep(orders(page), ['2', '0', '1', '3']);
+    let clicks = 0;
+    page.cards['2'].addEventListener('click', () => { clicks++; });
+    timeTag(page.cards['2']).click();
+    const menu = doc.querySelector('.cgp-dash-pinmenu');
+    a.ok(menu, 'the menu opens');
+    a.eq(clicks, 0, 'the card itself (a link) is not clicked');
+    a.eq(timeTag(page.cards['2']).getAttribute('aria-expanded'), 'true');
+    const items = menu.querySelectorAll('.cgp-dash-pinmenu__item');
+    a.deep(items.map((i) => i.textContent), ['Order by class time', 'Always first', 'Always last']);
+    a.deep(items.map((i) => i.getAttribute('aria-checked')), ['true', 'false', 'false']);
+    a.eq(menu.querySelector('.cgp-dash-pinmenu__head').textContent, 'AP Biology - P1 (2026-27)');
+    items[2].click();
+    a.eq(doc.querySelector('.cgp-dash-pinmenu'), null, 'the menu closes');
+    a.deep(saved[0].dashboardPins, [{ origin: 'https://school.instructure.com', courseId: '2', at: 'last', name: 'AP Biology - P1 (2026-27)' }]);
+    // Physics 9:10 -> 0, Chem 12:30 -> 1, Advisory -> 2, Bio (locked last) -> 3
+    a.deep(orders(page), ['1', '3', '0', '2']);
+    a.eq(tagText(page.cards['2']), 'Always last');
+    a.ok(timeTag(page.cards['2']).classList.contains('cgp-dash-time--pinned'));
+    a.ok(/8:05/.test(timeTag(page.cards['2']).title), 'its class time is still in the tooltip');
+    // ...and back to class time.
+    timeTag(page.cards['2']).click();
+    const again = doc.querySelector('.cgp-dash-pinmenu').querySelectorAll('.cgp-dash-pinmenu__item');
+    a.eq(again[2].getAttribute('aria-checked'), 'true', 'the current choice is ticked');
+    again[0].click();
+    a.deep(saved[1].dashboardPins, []);
+    a.deep(orders(page), ['2', '0', '1', '3']);
+    a.eq(tagText(page.cards['2']), '8:05 AM');
+  }));
+
+  test('a card the calendar never names can be locked first from its lock button', () => withPage(({ CGP, doc, page, ctrl, values }) => {
+    values.courseCalendarUrl = URL;
+    ctrl.calendar = calendarRecord(CGP);
+    ctrl.apply();
+    timeTag(page.cards['4']).click();
+    doc.querySelector('.cgp-dash-pinmenu').querySelectorAll('.cgp-dash-pinmenu__item')[1].click();
+    a.deep(orders(page), ['3', '1', '2', '0'], 'Advisory first, then the day’s classes');
+    a.eq(tagText(page.cards['4']), 'Always first');
+    a.ok(!timeTag(page.cards['4']).classList.contains('cgp-dash-time--idle'), 'shown all the time once locked');
+  }));
+
+  test('a lock saved on another Canvas is not applied here; Escape closes the menu', () => withPage(({ CGP, doc, page, ctrl, values }) => {
+    values.courseCalendarUrl = URL;
+    values.dashboardPins = [{ origin: 'https://other.instructure.com', courseId: '2', at: 'last' }];
+    ctrl.calendar = calendarRecord(CGP);
+    ctrl.apply();
+    a.deep(orders(page), ['2', '0', '1', '3']);
+    timeTag(page.cards['2']).click();
+    const menu = doc.querySelector('.cgp-dash-pinmenu');
+    menu.dispatchEvent({ type: 'keydown', key: 'Escape' });
+    a.eq(doc.querySelector('.cgp-dash-pinmenu'), null);
+    a.eq(timeTag(page.cards['2']).getAttribute('aria-expanded'), 'false');
+    a.eq(doc.activeElement, timeTag(page.cards['2']), 'focus goes back to the button');
+  }));
+
+  test('the saved locks are cleaned: bad entries dropped, one per course', () => {
+    const CGP = load();
+    const v = CGP.sanitizeSettings({ dashboardPins: [
+      { origin: 'https://School.instructure.com/', courseId: 7, at: 'last', name: '  Service   Squad ' },
+      { origin: 'https://school.instructure.com', courseId: '7', at: 'first' },
+      { origin: 'javascript:alert(1)', courseId: '8', at: 'last' },
+      { origin: 'https://school.instructure.com', courseId: 'abc', at: 'last' },
+      { origin: 'https://school.instructure.com', courseId: '9', at: 'middle' },
+      null, 'junk'
+    ] });
+    a.deep(v.dashboardPins, [{ origin: 'https://school.instructure.com', courseId: '7', at: 'last', name: 'Service Squad' }]);
+    a.deep(CGP.sanitizeSettings({ dashboardPins: 'junk' }).dashboardPins, []);
+    const many = [];
+    for (let i = 0; i < 100; i++) many.push({ origin: 'https://a.instructure.com', courseId: String(i), at: 'last' });
+    a.eq(CGP.sanitizeSettings({ dashboardPins: many }).dashboardPins.length, 60);
+  });
 
   test('disconnecting the calendar (or turning the setting off) puts Canvas’s order back', () => withPage(({ CGP, page, ctrl, values }) => {
     values.courseCalendarUrl = URL;

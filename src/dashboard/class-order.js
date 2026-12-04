@@ -15,6 +15,11 @@
  * Canvas's own order - there is no telling whether they meet. Calendar
  * events that name no course (lunch, a duty, a meeting) are simply ignored.
  *
+ * A card the teacher locked (opts.pins: "Always first" / "Always last" - a
+ * homework block the calendar puts first every day, say) keeps that place
+ * whatever its class time: locked-first cards before everything, locked-last
+ * after everything, each in Canvas's own order.
+ *
  * A meeting is matched to a course by its title, the same way the Class
  * Schedule picker does (courseCalendar.matchScore: "AP Bio P1" names "AP
  * Biology - P1"); when it names two courses equally well, both get its time.
@@ -67,6 +72,7 @@
    * courses  - [{id, names: [name, nickname, course code, ...]}] in Canvas's order
    * opts.tz  - the zone the day and times are read in (the teacher's Canvas zone)
    * opts.now - ms; Date.now() if omitted
+   * opts.pins - {id: 'first' | 'last'} for cards locked in place
    *
    * Returns {
    *   day:    'YYYY-MM-DD' whose classes set the order,
@@ -105,8 +111,12 @@
     }
     var position = Object.create(null);
     list.forEach(function (c, i) { position[c.id] = i; });
-    // 0: meets that day, 1: the calendar never names it, 2: meets another day.
+    var pins = opts.pins || {};
+    // -1: locked first, 0: meets that day, 1: the calendar never names it,
+    // 2: meets another day, 3: locked last.
     function group(id) {
+      if (pins[id] === 'first') return -1;
+      if (pins[id] === 'last') return 3;
       var slot = slots[id];
       if (!slot) return 1;
       return slot.offset === 0 ? 0 : 2;
@@ -115,7 +125,7 @@
       var ga = group(a), gb = group(b);
       if (ga !== gb) return ga - gb;
       var sa = slots[a], sb = slots[b];
-      if (sa && sb) {
+      if (sa && sb && ga >= 0 && ga <= 2) {
         if (sa.offset !== sb.offset) return sa.offset - sb.offset;
         var ma = minutes(sa.start), mb = minutes(sb.start);
         if (ma !== mb) return ma - mb;
