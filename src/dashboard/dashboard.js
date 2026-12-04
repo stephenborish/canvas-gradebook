@@ -291,6 +291,10 @@
 
   P.applySearch = function () {
     var want = !!(this.settings.values.dashboardStudentSearch && CGP.StudentSearch && this.courses && this.courses.length);
+    var rows = document.querySelectorAll('.cgp-dash-row');
+    for (var i = 0; i < rows.length; i++) {
+      if (!want || !this.searchEl || this.searchEl.parentElement !== rows[i]) rows[i].classList.remove('cgp-dash-row');
+    }
     if (!want) {
       if (this.searchEl && this.searchEl.parentElement) this.searchEl.parentElement.removeChild(this.searchEl);
       if (this.search) this.search.close();
@@ -319,6 +323,8 @@
       }
     }
     el.classList.toggle('cgp-dash-search--row', !!host.inRow);
+    // The heading row it sits in: one line, centred (dashboard.css).
+    if (host.inRow) host.parent.classList.add('cgp-dash-row');
   };
 
   /* The cards Canvas is showing, with what names each one: its title (a

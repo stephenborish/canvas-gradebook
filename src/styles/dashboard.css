@@ -36,26 +36,25 @@ html.cgp-dash .cgp-dash-search.cgp-dash-search--row {
   max-width: 420px;
   margin: 0 12px 0 auto;
   align-self: center;
-  order: 0;
 }
 
 /* The heading row holding the search box: one line, everything centred on
  * it - "Dashboard" on the left, the box, then Canvas's options button -
  * whatever Canvas's own row styles say (some builds let it wrap, which
  * dropped the box onto a line of its own under the options button). */
-html.cgp-dash .ic-Dashboard-header__layout:has(> .cgp-dash-search--row) {
+html.cgp-dash .cgp-dash-row {
   display: flex !important;
   flex-wrap: nowrap !important;
   align-items: center !important;
   gap: 0;
 }
-html.cgp-dash .ic-Dashboard-header__layout:has(> .cgp-dash-search--row) > .ic-Dashboard-header__title {
+html.cgp-dash .cgp-dash-row > .ic-Dashboard-header__title {
   flex: 0 1 auto;
   min-width: 0;
   margin-top: 0;
   margin-bottom: 0;
 }
-html.cgp-dash .ic-Dashboard-header__layout:has(> .cgp-dash-search--row) > .ic-Dashboard-header__actions {
+html.cgp-dash .cgp-dash-row > .ic-Dashboard-header__actions {
   flex: none;
   display: flex;
   align-items: center;
@@ -64,13 +63,6 @@ html.cgp-dash .ic-Dashboard-header__layout:has(> .cgp-dash-search--row) > .ic-Da
   margin-top: 0;
   margin-bottom: 0;
 }
-/* A narrow window: the box goes under the heading, full width, rather than
- * squeezing the title. */
-@media (max-width: 700px) {
-  html.cgp-dash .ic-Dashboard-header__layout:has(> .cgp-dash-search--row) { flex-wrap: wrap !important; }
-  html.cgp-dash .cgp-dash-search.cgp-dash-search--row { order: 3; flex: 1 1 100%; max-width: none; margin: 8px 0 0; }
-}
-
 html.cgp-dash .cgp-dash-search__glyph {
   position: absolute;
   left: 12px;

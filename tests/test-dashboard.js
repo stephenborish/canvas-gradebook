@@ -395,6 +395,7 @@ suite('dashboard: the page', (test) => {
     a.deep(page.row.children.map((c) => c.className.split(' ')[0]),
       ['ic-Dashboard-header__title', 'cgp-dash-search', 'ic-Dashboard-header__actions']);
     a.ok(box.classList.contains('cgp-dash-search--row'), 'laid out for the row');
+    a.ok(page.row.classList.contains('cgp-dash-row'), 'the row is held to one centred line');
   }));
 
   test('a heading drawn without that row: the box goes under it, and moves up once the row appears', () => withPage(({ page, ctrl, F }) => {
@@ -420,6 +421,7 @@ suite('dashboard: the page', (test) => {
     values.dashboardStudentSearch = false;
     ctrl.apply();
     a.eq(page.dash.querySelector('.cgp-dash-search'), null, 'setting off: gone');
+    a.eq(page.row.classList.contains('cgp-dash-row'), false, '...and Canvas’s row is as Canvas drew it');
     values.dashboardStudentSearch = true;
     ctrl.courses = [];
     ctrl.apply();
