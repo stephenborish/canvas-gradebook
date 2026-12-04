@@ -207,6 +207,11 @@
     // DocViewer (the annotation tools over a submitted file): Free Draw and
     // Point annotations start in red (speedgrader/annotation-color.js).
     annotationDefaultRed: true,
+    // DocViewer: Fit page / Fit width beside its zoom (for files whose pages
+    // it will not zoom out far enough), a bigger comment box that Ctrl/Cmd+
+    // Enter saves, and C for the Point (comment) tool
+    // (speedgrader/docviewer-tools.js, speedgrader/doc-zoom.js).
+    docViewerTools: true,
     // Class schedule beside Canvas's Assign To date and time boxes, read from
     // the teacher's own calendar (a Google Calendar's iCal address, or any
     // .ics feed): pick a class on a day and its start (or end) time - and the

@@ -245,6 +245,18 @@ chrome.runtime.onMessage.addListener((msg, sender, respond) => {
     }).then(() => respond({ ok: true }), (e) => respond({ ok: false, error: String(e && e.message) }));
     return true;
   }
+  // DocViewer's Fit page / Fit width (speedgrader/docviewer-tools.js): the
+  // frame asks the SpeedGrader page it sits in (frame 0 of its tab) to zoom
+  // its <iframe> element (speedgrader/doc-zoom.js).
+  if (msg && msg.type === 'cgp.docviewer.zoom') {
+    if (!sender || !sender.tab || sender.tab.id === undefined || !sender.frameId) return false;
+    // z null asks how the frame is zoomed now.
+    const z = msg.z === null || msg.z === undefined ? null : Number(msg.z);
+    if (z !== null && !(z > 0 && z <= 1)) { respond({ ok: false }); return false; }
+    chrome.tabs.sendMessage(sender.tab.id, { type: 'cgp.docviewer.applyZoom', z, frameUrl: sender.url || '' }, { frameId: 0 })
+      .then((res) => respond(res || { ok: false }), () => respond({ ok: false }));
+    return true;
+  }
   // The options page's "Check for updates now".
   if (msg && msg.type === CHECK_NOW) {
     selfUpdater.checkForUpdate({ force: true }).then(respond, (e) => respond({ status: 'error', error: String(e && e.message) }));

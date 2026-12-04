@@ -76,6 +76,7 @@ export const GRADING_JS = [
   'src/gradebook/tray-layout.js',
   'src/speedgrader/comment-layout.js',
   'src/speedgrader/sidebar-layout.js',
+  'src/speedgrader/doc-zoom.js',
   'src/speedgrader/content.js'
 ];
 

@@ -732,6 +732,23 @@ This isn't limited to the gradebook page - the same button is on every page insi
 (the course Home page, Assignments, Modules, Discussions, a single student's Grades, wherever
 Canvas draws that course's breadcrumb), so switching courses never means going back to the gradebook first.
 
+### Reading and marking up a student's file (DocViewer)
+
+When a student hands in a PDF or other document, SpeedGrader shows it in Canvas's DocViewer.
+Gradebook+ adds to it (turn it off with *Easier controls when you read and mark up a student's
+file* in Settings):
+
+- **Fit page** and **Fit width** buttons beside DocViewer's own zoom buttons. Fit page shows a
+  whole page, however large the PDF's pages are; Fit width fills the width. The choice is kept for
+  the next student's file until you click it again to turn it off or use DocViewer's own + / −.
+  It works by zooming the frame DocViewer is shown in (as zooming the browser out does), so marks
+  and comment pins still land where you click.
+- **A bigger comment box** for point comments, and **Ctrl+Enter** (⌘+Enter on a Mac) saves it.
+- **C** picks the comment (point) tool, so a comment is C, click, type, Ctrl+Enter.
+
+DocViewer's buttons are found by their labels; when one can't be found, that part simply
+doesn't appear and DocViewer is left as Canvas made it.
+
 ### SpeedGrader draft protection
 
 Unsent comment text in SpeedGrader is autosaved locally, keyed by host + course + assignment +
@@ -1270,6 +1287,8 @@ src/core/group-builder.js         Make groups: name formats, group counts, rando
 src/groups/group-builder.js       Make groups: People page button, dialog, board, copy to classes
 src/speedgrader/content.js        comment draft autosave; live sync with the gradebook
 src/speedgrader/sidebar-layout.js the sidebar as Submission / Assessment / Comments cards
+src/speedgrader/doc-zoom.js       zooms DocViewer's frame for Fit page / Fit width (SpeedGrader page)
+src/speedgrader/docviewer-tools.js Fit buttons, bigger comment box, shortcuts (inside DocViewer)
 src/page/env-bridge.js            page context: ENV ids, column widths, Canvas's store and tray
 src/page/write-watch.js           page context: reports Canvas's own submission writes (ids only)
 src/live-relay.js                 service worker: relays change announcements between course tabs

@@ -137,6 +137,7 @@
         "src/gradebook/tray-layout.js",
         "src/speedgrader/comment-layout.js",
         "src/speedgrader/sidebar-layout.js",
+        "src/speedgrader/doc-zoom.js",
         "src/speedgrader/content.js"
       ],
       "css": [
@@ -190,7 +191,8 @@
       ],
       "js": [
         "src/core/util.js",
-        "src/speedgrader/annotation-color.js"
+        "src/speedgrader/annotation-color.js",
+        "src/speedgrader/docviewer-tools.js"
       ],
       "run_at": "document_idle",
       "all_frames": true

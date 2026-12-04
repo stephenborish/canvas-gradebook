@@ -1,0 +1,221 @@
+/* DocViewer, the frame SpeedGrader shows a student's file in: Fit page /
+ * Fit width (speedgrader/docviewer-tools.js zooms through
+ * speedgrader/doc-zoom.js on the SpeedGrader page), a bigger comment box that
+ * Ctrl/Cmd+Enter saves, and C for the comment tool. */
+'use strict';
+
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+const { suite, assert: a } = require('./harness');
+const { loadGradebookDom, domshim } = require('./domharness');
+
+const ROOT = path.resolve(__dirname, '..');
+const src = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+function el(tag, attrs, kids) {
+  const e = new domshim.FakeElement(tag);
+  Object.keys(attrs || {}).forEach((k) => {
+    if (k === 'class') e.className = attrs[k];
+    else if (k === 'text') e.textContent = attrs[k];
+    else e.setAttribute(k, attrs[k]);
+  });
+  (kids || []).forEach((k) => e.appendChild(k));
+  return e;
+}
+
+let loaded = false;
+function load() {
+  const CGP = loadGradebookDom();
+  if (!loaded) {
+    loaded = true;
+    globalThis.__cgpDocViewerTest = true;
+    globalThis.__cgpDocZoomTest = true;
+    ['src/speedgrader/docviewer-tools.js', 'src/speedgrader/doc-zoom.js'].forEach((rel) => {
+      vm.runInThisContext(src(rel), { filename: rel });
+    });
+  }
+  return CGP;
+}
+
+/* DocViewer's toolbar (zoom - / +, the annotation tools) and a comment box. */
+function viewer(opts) {
+  const CGP = load();
+  const doc = domshim.install();
+  const zoomOut = el('button', { 'aria-label': 'Zoom out' });
+  const zoomIn = el('button', { 'aria-label': 'Zoom in' });
+  const select = el('button', { 'aria-label': 'Select', 'aria-pressed': 'true' });
+  const point = el('button', { 'aria-label': 'Point annotation', 'aria-pressed': 'false' });
+  const color = el('button', { 'aria-label': 'Annotation markup color Red' });
+  const bar = el('div', { role: 'toolbar' }, [zoomOut, zoomIn, select, point, color]);
+  bar.setRect({ left: 0, top: 0, width: 1100, height: 52 });
+  doc.body.appendChild(bar);
+  const box = el('textarea', { 'aria-label': 'Add a comment' });
+  box.setRect({ left: 400, top: 300, width: 200, height: 40 });
+  const save = el('button', { text: 'Save' });
+  const cancel = el('button', { text: 'Cancel' });
+  const popup = el('div', { class: 'Popup' }, [box, el('div', {}, [cancel, save])]);
+  if (!(opts && opts.noPopup)) doc.body.appendChild(popup);
+  const freeText = el('textarea', {});
+  freeText.setRect({ left: 50, top: 600, width: 300, height: 60 });
+  doc.body.appendChild(el('div', { class: 'FreeText' }, [freeText]));
+  const sent = [];
+  const tools = new CGP.DocViewerTools({
+    settings: { values: { docViewerTools: !(opts && opts.off) } }, document: doc, storage: null,
+    send: (z) => { sent.push(z); return Promise.resolve({ ok: true, z: z === null ? 1 : z }); }
+  });
+  [point, save, zoomIn].forEach((b) => { b.clicks = 0; b.addEventListener('click', () => { b.clicks++; }); });
+  return { CGP, doc, tools, bar, zoomIn, zoomOut, point, box, save, popup, freeText, sent };
+}
+
+function key(target, k, mods) {
+  const e = Object.assign({ key: k, target, ctrlKey: false, metaKey: false, altKey: false, defaultPrevented: false }, mods || {});
+  e.preventDefault = () => { e.defaultPrevented = true; };
+  e.stopPropagation = () => {};
+  return e;
+}
+
+suite('DocViewer: fit the page', (test) => {
+  test('fit page and fit width: the zoom that fits a page in the viewer, never above 1', () => {
+    const { CGP } = viewer();
+    const fit = CGP.docViewer.fitZoom;
+    // A phone scan: 2550 x 3300 px at DocViewer's smallest zoom, in a 1120 x 836 viewer.
+    const page = { width: 1275, height: 1650 };
+    const view = { width: 1120, height: 836, bar: 52 };
+    a.eq(fit(page, view, 'page'), Math.round((836 - 52 - 48) / 1650 * 1000) / 1000, 'the whole page');
+    a.eq(fit(page, view, 'width'), Math.round((1120 - 48) / 1275 * 1000) / 1000, 'its width');
+    a.eq(fit({ width: 500, height: 600 }, view, 'page'), 1, 'a page that already fits is left to DocViewer');
+    a.eq(fit({ width: 90000, height: 90000 }, view, 'page'), 0.1, 'never smaller than 10%');
+    a.eq(fit(null, view, 'page'), 1);
+  });
+
+  test('Fit page / Fit width sit right after DocViewer’s zoom-in button', () => withShim(() => {
+    const t = viewer();
+    t.tools.scan();
+    const g = t.doc.querySelector('.cgp-dv-fit');
+    a.ok(g, 'added');
+    a.eq(t.zoomIn.nextElementSibling, g);
+    a.deep(g.querySelectorAll('button').map((b) => b.textContent), ['Fit page', 'Fit width']);
+    t.tools.scan();
+    a.eq(t.doc.querySelectorAll('.cgp-dv-fit').length, 1, 'once');
+  }));
+
+  test('choosing one remembers it; pressing it again goes back to DocViewer’s zoom', () => withShim(async () => {
+    const t = viewer();
+    const stored = {};
+    t.tools.storage = { get: async () => stored, set: async (o) => Object.assign(stored, o) };
+    t.tools.scan();
+    t.tools.choose('page');
+    a.eq(stored[t.CGP.docViewer.MODE_KEY], 'page');
+    a.eq(t.doc.querySelector('[data-fit="page"]').getAttribute('aria-pressed'), 'true');
+    t.tools.z = 0.5;
+    t.tools.choose('');
+    a.eq(stored[t.CGP.docViewer.MODE_KEY], '');
+    a.eq(t.sent[t.sent.length - 1], 1, 'zoom back to 1');
+  }));
+
+  test('the next file asks how its frame is zoomed before measuring anything', () => withShim(async () => {
+    const t = viewer();
+    t.tools.storage = { get: async () => ({ [t.CGP.docViewer.MODE_KEY]: 'page' }), set: async () => {} };
+    t.tools.send = (z) => { t.sent.push(z); return Promise.resolve({ ok: true, z: z === null ? 0.45 : z }); };
+    await t.tools.start();
+    a.eq(t.sent[0], null, 'a question first');
+    a.eq(t.tools.z, 0.45);
+    a.eq(t.tools.mode, 'page');
+    a.eq(t.bar.style.zoom, String(Math.round(1000 / 0.45) / 1000), 'the toolbar keeps its normal size');
+  }));
+
+  test('DocViewer’s own + / - after a fit: back to its own zoom', () => withShim(() => {
+    const t = viewer();
+    t.tools.scan();
+    t.tools.mode = 'page';
+    t.tools.onClick({ target: t.zoomIn, isTrusted: true });
+    a.eq(t.tools.mode, '');
+  }));
+});
+
+suite('DocViewer: comments', (test) => {
+  test('a comment box (a text box with Save) is made bigger; a Free Text box on the page is not', () => withShim(() => {
+    const t = viewer();
+    t.tools.scan();
+    a.ok(t.box.hasAttribute('data-cgp-dv-comment'));
+    a.ok(t.popup.hasAttribute('data-cgp-dv-popup'));
+    a.not(t.freeText.hasAttribute('data-cgp-dv-comment'), 'Free Text left alone');
+    a.ok(/Enter saves/.test(t.box.getAttribute('title')));
+    a.ok(/textarea\[data-cgp-dv-comment\]\{[^}]*min-height:120px/.test(t.doc.getElementById('cgp-dv-style').textContent));
+  }));
+
+  test('Ctrl/Cmd+Enter in a comment box presses its Save', () => withShim(() => {
+    const t = viewer();
+    t.tools.scan();
+    const e = key(t.box, 'Enter', { ctrlKey: true });
+    t.tools.onKey(e);
+    a.eq(t.save.clicks, 1);
+    a.ok(e.defaultPrevented, 'no new line typed');
+    t.tools.onKey(key(t.box, 'Enter', { metaKey: true }));
+    a.eq(t.save.clicks, 2, 'Cmd on a Mac');
+    t.tools.onKey(key(t.box, 'Enter'));
+    a.eq(t.save.clicks, 2, 'plain Enter is a new line');
+  }));
+
+  test('C picks the comment (Point) tool, but not while typing', () => withShim(() => {
+    const t = viewer();
+    t.tools.scan();
+    t.tools.onKey(key(t.doc.body, 'c'));
+    a.eq(t.point.clicks, 1);
+    t.tools.onKey(key(t.box, 'c'));
+    a.eq(t.point.clicks, 1, 'typing a c in a comment');
+    t.tools.onKey(key(t.doc.body, 'c', { metaKey: true }));
+    a.eq(t.point.clicks, 1, 'Cmd+C is copy');
+  }));
+
+  test('the setting off: nothing added, no keys taken', () => withShim(() => {
+    const t = viewer({ off: true });
+    t.tools.scan();
+    a.eq(t.doc.querySelector('.cgp-dv-fit'), null);
+    a.not(t.box.hasAttribute('data-cgp-dv-comment'));
+    t.tools.onKey(key(t.doc.body, 'c'));
+    a.eq(t.point.clicks, 0);
+  }));
+});
+
+suite('DocViewer: the SpeedGrader page’s side', (test) => {
+  test('finds DocViewer’s frame and zooms it, keeping its size; zoom 1 puts it back', () => withShim(() => {
+    const CGP = load();
+    const doc = domshim.install();
+    const other = el('iframe', { src: '/courses/1/rce_frame' });
+    const dv = el('iframe', { src: 'https://canvadocs.instructure.com/1/sessions/abc/view' });
+    dv.setRect({ left: 0, top: 64, width: 1120, height: 836 });
+    doc.body.appendChild(other);
+    doc.body.appendChild(dv);
+    const Z = CGP.docZoom;
+    a.eq(Z.findFrame(doc, 'https://canvadocs.instructure.com/1/sessions/abc/view'), dv);
+    a.eq(Z.findFrame(doc, 'https://canvadocs.instructure.com/1/sessions/zzz/view'), dv, 'by its kind of address');
+    a.eq(Z.zoomFrame(dv, 0.5), 0.5);
+    a.eq(dv.style.zoom, '0.5');
+    a.eq(Z.zoomFrame(dv, 1), 1);
+    a.eq(dv.style.zoom, '');
+    a.not(dv.hasAttribute('data-cgp-dz'));
+  }));
+
+  test('wiring: the frame script in DocViewer, the page script on grading pages, the relay, the setting', () => {
+    const CGP = load();
+    const manifest = JSON.parse(src('manifest.json'));
+    const dvEntry = manifest.content_scripts.find((cs) => (cs.js || []).includes('src/speedgrader/annotation-color.js'));
+    a.ok(dvEntry.js.includes('src/speedgrader/docviewer-tools.js'), 'in DocViewer’s frame');
+    a.ok(dvEntry.all_frames);
+    const grading = manifest.content_scripts.find((cs) => (cs.js || []).includes('src/speedgrader/content.js') && (cs.js || []).length > 5);
+    a.ok(grading.js.includes('src/speedgrader/doc-zoom.js'), 'on the SpeedGrader page');
+    a.ok(/'src\/speedgrader\/doc-zoom\.js'/.test(src('src/script-manifest.js')), 'and for self-hosted Canvas');
+    const bg = src('src/background.js');
+    a.ok(/msg\.type === 'cgp\.docviewer\.zoom'[\s\S]{0,700}chrome\.tabs\.sendMessage\(sender\.tab\.id, \{ type: 'cgp\.docviewer\.applyZoom'[\s\S]{0,80}\{ frameId: 0 \}/.test(bg), 'relayed to the page');
+    a.eq(CGP.DEFAULTS.docViewerTools, true);
+    a.ok(/id="docViewerTools" type="checkbox"/.test(src('src/options/options.html')));
+  });
+});
+
+/* The fake DOM's document, restored after each test. */
+function withShim(fn) {
+  const saved = { document: globalThis.document };
+  try { return fn(); } finally { if (saved.document) globalThis.document = saved.document; }
+}
