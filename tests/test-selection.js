@@ -412,6 +412,13 @@ suite('SelectionController & multi-cell bulk comment', (test) => {
     a.ok(/outline:\s*2px solid var\(--cgp-sel\) !important/.test(css), 'selection ring is an !important outline');
   });
 
+  test("Canvas's blue lines around the active column are cleared (left of every cell, top of the header)", () => {
+    const css = fs.readFileSync(path.join(__dirname, '..', 'src', 'styles', 'gradebook.css'), 'utf8');
+    a.ok(/html\.cgp-on \.slick-row > \.slick-cell:not\(\.active\),\s*html\.cgp-on \.slick-header-column \{\s*border-left-color: transparent !important;/.test(css), 'left rule cleared on cells and headers');
+    a.ok(/html\.cgp-on \.slick-header-column \{\s*border-top-color: transparent !important;/.test(css), 'top rule cleared on headers');
+    a.ok(/html\.cgp-on \.slick-cell \{\s*border-right: 1px solid var\(--cgp-hairline\) !important;/.test(css), 'the grey column rule on the right stays');
+  });
+
   test('KeyboardGradingController opens bulk comment on C when multi-selected, blurring active input', () => {
     const CGP = loadGradebookDom();
     const doc = domshim.install();
