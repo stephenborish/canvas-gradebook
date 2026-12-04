@@ -127,6 +127,59 @@ suite('DocViewer: fit the page', (test) => {
     a.eq(t.bar.style.zoom, String(Math.round(1000 / 0.45) / 1000), 'the toolbar keeps its normal size');
   }));
 
+  test('a toolbar inside a fixed-height header: the header is zoomed back, so the toolbar is not cut off', () => withShim(async () => {
+    const t = viewer();
+    // DocViewer: <header 56px><toolbar/></header>, and the document beside it.
+    const header = el('div', { class: 'Header' });
+    header.setRect({ left: 0, top: 0, width: 1100, height: 56 });
+    t.doc.body.insertBefore(header, t.bar);
+    header.appendChild(t.bar);
+    const pageImg = el('canvas', {});
+    pageImg.setRect({ left: 100, top: 80, width: 800, height: 1000 });
+    const viewerBox = el('div', { class: 'Viewer' }, [pageImg]);
+    viewerBox.setRect({ left: 0, top: 56, width: 1100, height: 900 });
+    t.doc.body.appendChild(viewerBox);
+    t.tools.storage = { get: async () => ({ [t.CGP.docViewer.MODE_KEY]: 'page' }), set: async () => {} };
+    t.tools.send = (z) => { t.sent.push(z); return Promise.resolve({ ok: true, z: z === null ? 0.5 : z }); };
+    t.tools.fit = () => {};   // hold the zoom at 0.5 for this check
+    await t.tools.start();
+    a.eq(header.style.zoom, '2', 'the header strip grows with the toolbar');
+    a.eq(t.bar.style.zoom || '', '', 'the toolbar itself is not zoomed twice');
+    a.eq(viewerBox.style.zoom || '', '', 'the document is not');
+    t.tools.choose('');
+    for (let i = 0; i < 5; i++) await Promise.resolve();
+    a.eq(t.tools.z, 1);
+    a.eq(header.style.zoom || '', '', 'back to normal at zoom 1');
+  }));
+
+  test('a zoomed-back header measures bigger, as in Chrome: it stays zoomed, scan after scan (no flicker)', () => withShim(async () => {
+    const t = viewer();
+    const header = el('div', { class: 'Header' });
+    header.setRect({ left: 0, top: 0, width: 1100, height: 56 });
+    t.doc.body.insertBefore(header, t.bar);
+    header.appendChild(t.bar);
+    // Chrome reports a zoomed box (and everything in it) at its zoomed size.
+    [header, t.bar, t.zoomIn, t.zoomOut].forEach((n) => {
+      const plain = n.getBoundingClientRect.bind(n);
+      n.getBoundingClientRect = () => {
+        const r = plain();
+        const k = Number(header.style.zoom) || 1;
+        return { left: r.left, top: r.top * k, width: r.width, height: r.height * k, right: r.right, bottom: (r.top + r.height) * k };
+      };
+    });
+    t.tools.storage = { get: async () => ({ [t.CGP.docViewer.MODE_KEY]: 'page' }), set: async () => {} };
+    t.tools.send = (z) => { t.sent.push(z); return Promise.resolve({ ok: true, z: z === null ? 0.3 : z }); };
+    t.tools.fit = () => {};
+    await t.tools.start();
+    const want = String(Math.round(1000 / 0.3) / 1000);
+    a.eq(header.style.zoom, want);
+    for (let i = 0; i < 4; i++) {
+      t.tools.scan();
+      a.eq(header.style.zoom, want, 'still zoomed back after scan ' + (i + 1));
+      a.ok(t.doc.querySelector('.cgp-dv-fit'), 'the Fit buttons stay too');
+    }
+  }));
+
   test('DocViewer’s own + / - after a fit: back to its own zoom, from where the fit left it', () => withShim(() => {
     const t = viewer();
     t.tools.scan();
@@ -182,6 +235,144 @@ suite('DocViewer: comments', (test) => {
     a.eq(t.save.clicks, 2, 'Cmd on a Mac');
     t.tools.onKey(key(t.box, 'Enter'));
     a.eq(t.save.clicks, 2, 'plain Enter is a new line');
+  }));
+
+  /* A pin's pop-up over the page, with DocViewer's Delete in it (or in its
+   * ⋯ menu), and the "are you sure?" box Delete opens. */
+  function pinPopup(t, opts) {
+    const del = el('button', { 'aria-label': 'Delete' });
+    del.setRect({ left: 700, top: 200, width: 24, height: 24 });
+    const pop = el('div', { class: 'PinPopup', 'aria-label': 'Comment thread' });
+    pop.style.position = opts && opts.inList ? 'static' : 'absolute';
+    pop.setRect({ left: 500, top: 190, width: 300, height: 160 });
+    let more = null;
+    if (opts && opts.inMenu) {
+      more = el('button', { 'aria-label': 'More options' });
+      more.setRect({ left: 760, top: 200, width: 24, height: 24 });
+      pop.appendChild(more);
+      more.addEventListener('click', () => {
+        const menu = el('div', { role: 'menu' }, [del]);
+        menu.style.position = 'absolute';
+        menu.setRect({ left: 760, top: 230, width: 120, height: 60 });
+        t.doc.body.appendChild(menu);
+      });
+    } else {
+      pop.appendChild(del);
+    }
+    t.doc.body.appendChild(pop);
+    const yes = el('button', { text: 'Delete' });
+    yes.setRect({ left: 400, top: 400, width: 80, height: 30 });
+    const dialog = el('div', { role: 'alertdialog' }, [el('p', { text: 'Delete this annotation?' }), yes]);
+    dialog.setRect({ left: 300, top: 300, width: 400, height: 200 });
+    del.clicks = 0; yes.clicks = 0;
+    del.addEventListener('click', () => { del.clicks++; t.doc.body.appendChild(dialog); });
+    yes.addEventListener('click', () => { yes.clicks++; });
+    return { del, yes, pop, more };
+  }
+  const settle = () => new Promise((r) => setTimeout(r, 160));
+
+  test('Delete with a pin’s pop-up open deletes it, and answers “are you sure?”', () => withShim(async () => {
+    const t = viewer({ noPopup: true });
+    const p = pinPopup(t);
+    t.tools.scan();
+    const e = key(t.doc.body, 'Delete');
+    t.tools.onKey(e);
+    a.ok(e.defaultPrevented);
+    a.eq(p.del.clicks, 1, 'DocViewer’s own Delete');
+    await settle();
+    a.eq(p.yes.clicks, 1, 'and the confirm box’s Delete');
+  }));
+
+  test('Delete inside a ⋯ menu: the menu is opened first', () => withShim(async () => {
+    const t = viewer({ noPopup: true });
+    const p = pinPopup(t, { inMenu: true });
+    t.tools.scan();
+    t.tools.onKey(key(t.doc.body, 'Backspace'));
+    await settle();
+    a.eq(p.del.clicks, 1);
+    await settle();
+    a.eq(p.yes.clicks, 1);
+  }));
+
+  test('a trash button on the open pop-up deletes with one click', () => withShim(async () => {
+    const t = viewer({ noPopup: true });
+    const p = pinPopup(t);
+    t.tools.scan();
+    const trash = p.pop.querySelector('.cgp-dv-trash');
+    a.ok(trash, 'shown on the pop-up');
+    trash.click();
+    a.eq(p.del.clicks, 1);
+    await settle();
+    a.eq(p.yes.clicks, 1);
+  }));
+
+  test('a floating box that is not an annotation’s (a menu with Options / Remove) is left alone', () => withShim(() => {
+    const t = viewer({ noPopup: true });
+    const remove = el('button', { text: 'Remove' });
+    remove.setRect({ left: 700, top: 200, width: 60, height: 24 });
+    const menu = el('div', { class: 'Menu' }, [remove]);
+    menu.style.position = 'absolute';
+    menu.setRect({ left: 650, top: 190, width: 200, height: 80 });
+    t.doc.body.appendChild(menu);
+    remove.clicks = 0; remove.addEventListener('click', () => { remove.clicks++; });
+    t.tools.scan();
+    const e = key(t.doc.body, 'Backspace');
+    t.tools.onKey(e);
+    a.eq(remove.clicks, 0);
+    a.not(e.defaultPrevented);
+    a.eq(menu.querySelector('.cgp-dv-trash'), null, 'no trash on it');
+  }));
+
+  test('an “are you sure?” box already showing is never answered', () => withShim(async () => {
+    const t = viewer({ noPopup: true });
+    const ok = el('button', { text: 'OK' });
+    ok.setRect({ left: 10, top: 10, width: 40, height: 20 });
+    const notice = el('div', { role: 'dialog' }, [ok]);
+    notice.setRect({ left: 0, top: 0, width: 200, height: 100 });
+    t.doc.body.appendChild(notice);
+    ok.clicks = 0; ok.addEventListener('click', () => { ok.clicks++; });
+    const p = pinPopup(t);
+    t.tools.scan();
+    t.tools.onKey(key(t.doc.body, 'Delete'));
+    await settle();
+    a.eq(p.del.clicks, 1);
+    a.eq(p.yes.clicks, 1, 'the new confirm box is answered');
+    a.eq(ok.clicks, 0, 'the old one is not');
+  }));
+
+  test('the hover trash deletes the pin pointed at, even with another pin’s pop-up open', () => withShim(async () => {
+    const t = viewer({ noPopup: true });
+    const p = pinPopup(t);            // pin A's pop-up, open
+    const pinB = el('div', { 'aria-label': 'Point annotation' });
+    pinB.setRect({ left: 200, top: 500, width: 20, height: 20 });
+    t.doc.body.appendChild(pinB);
+    let opened = 0;
+    pinB.dispatchEvent = () => { opened++; return true; };
+    t.tools.win.MouseEvent = function (type) { this.type = type; };
+    t.tools.scan();
+    t.tools.onHover({ target: pinB });
+    const trash = t.doc.querySelector('.cgp-dv-trash--hover');
+    a.ok(trash, 'shown beside the pin');
+    a.eq(p.del.clicks, 0);
+    trash.click();
+    a.eq(opened, 1, 'pin B is opened first');
+    a.eq(p.del.clicks, 0, 'pin A is not deleted straight away');
+  }));
+
+  test('never a Delete outside a pop-up (a list of comments), nor while typing', () => withShim(() => {
+    const t = viewer({ noPopup: true });
+    const p = pinPopup(t, { inList: true });
+    t.tools.scan();
+    const e = key(t.doc.body, 'Delete');
+    t.tools.onKey(e);
+    a.eq(p.del.clicks, 0);
+    a.not(e.defaultPrevented, 'the key is left to DocViewer');
+    a.eq(t.doc.querySelector('.cgp-dv-trash'), null, 'no trash button');
+    const t2 = viewer();
+    const p2 = pinPopup(t2);
+    t2.tools.scan();
+    t2.tools.onKey(key(t2.box, 'Backspace'));
+    a.eq(p2.del.clicks, 0, 'Backspace in a comment box is typing');
   }));
 
   test('C picks the comment (Point) tool, but not while typing', () => withShim(() => {

@@ -43,6 +43,73 @@
     return areas.length === 1 ? areas[0] : null;
   }
 
+  /* Canvas's rich comment editor (TinyMCE) has no visible textarea: the
+   * teacher types into the <body> of its own same-origin iframe, inside
+   * SpeedGrader's comment panel. That body, or null. */
+  var COMMENT_EDITOR_HOMES =
+    '#speedgrader_comment_textarea_mount_point, #speed_grader_comment_textarea_mount_point, #add_a_comment, ' +
+    '.comment_area, #comment-form';
+
+  function editableBodyOf(frame) {
+    var body = null;
+    try { body = frame.contentDocument && frame.contentDocument.body; } catch (e) { body = null; }
+    return body && (body.isContentEditable || body.getAttribute('contenteditable') === 'true') ? body : null;
+  }
+
+  /* The submission comment's editor, never another rich editor in the side
+   * panel (a rubric's free-form comment, a dialog's message): one in
+   * SpeedGrader's comment area; failing that, the panel's only one. */
+  function findRichCommentBody() {
+    var frames = document.querySelectorAll('iframe');
+    var loose = [];
+    for (var i = 0; i < frames.length; i++) {
+      if (!frames[i].closest || !frames[i].closest(COMMENT_CONTAINERS)) continue;
+      var body = editableBodyOf(frames[i]);
+      if (!body) continue;
+      if (frames[i].closest(COMMENT_EDITOR_HOMES)) return body;
+      if (frames[i].closest('.rubric_container, #rubric_assessments, [class*="rubric" i]')) continue;
+      loose.push(body);
+    }
+    return loose.length === 1 ? loose[0] : null;
+  }
+
+  /** The comment box: a plain textarea, or the rich editor's body. */
+  function findCommentEditor() {
+    return document.querySelector(TEXTAREA_SELECTORS) || findTextareaFallback() || findRichCommentBody();
+  }
+
+  function isRich(el) {
+    return !!(el && el.tagName && el.tagName.toLowerCase() !== 'textarea' && el.tagName.toLowerCase() !== 'input');
+  }
+
+  /** What is typed in a comment box, either kind. */
+  function editorText(el) {
+    if (!el) return '';
+    if (!isRich(el)) return String(el.value || '');
+    var t = typeof el.innerText === 'string' ? el.innerText
+      : (el.children && el.children.length
+        ? Array.prototype.map.call(el.children, function (c) { return c.textContent || ''; }).join('\n')
+        : el.textContent);
+    return String(t || '').replace(/\u00a0/g, ' ').replace(/\n{3,}/g, '\n\n').replace(/^\n+|\n+$/g, '');
+  }
+
+  /* Puts text in a comment box: the value of a textarea; for the rich editor,
+   * one paragraph per line, then the input event its editor listens for. */
+  function setEditorText(el, text) {
+    if (!isRich(el)) { el.value = text; return; }
+    var doc = el.ownerDocument;
+    var esc = function (t) { return t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); };
+    el.innerHTML = String(text).split('\n').map(function (line) {
+      return '<p>' + (line ? esc(line) : '<br>') + '</p>';
+    }).join('');
+    // input, then keyup and change: the editor records an edit (an undo
+    // level, Canvas's "has content") on those, not on the text alone.
+    var view = doc.defaultView || window;
+    ['input', 'keyup', 'change'].forEach(function (type) {
+      try { el.dispatchEvent(new view.Event(type, { bubbles: true })); } catch (e) { /* ignore */ }
+    });
+  }
+
   var COMMENTS_SELECTORS = ['#comments', '#comment_list', '.comment_list', '.comments'].join(', ');
 
   var COMMENT_CONTAINERS =
@@ -375,6 +442,10 @@
     }
 
     function inlineNote(textarea, message) {
+      // The rich editor's body is in its frame: the note goes under the
+      // editor, in this page, where its styles are.
+      var frame = frameOf(textarea);
+      if (frame) textarea = frame.closest('.tox-tinymce') || frame;
       var parent = textarea.parentElement;
       var note = parent ? parent.querySelector('.cgp-draft-note') : null;
       if (!note) {
@@ -402,8 +473,8 @@
         if (state.key !== key || state.textarea !== textarea) return;
         var box = got && got[key];
         if (!box || !box.text) return;
-        if (String(textarea.value || '').trim()) return;   // never clobber live typing
-        textarea.value = box.text;
+        if (editorText(textarea).trim()) return;   // never clobber live typing
+        setEditorText(textarea, box.text);
         inlineNote(textarea, 'Unsent draft restored');
         CGP.diag.bump('draft.restored');
       }).catch(function () { /* ignore */ });
@@ -417,7 +488,7 @@
       var key = draftKey();
       if (state.pendingSave && state.pendingSave.key !== key) flushPendingSave();
       if (state.pendingSave) clearTimeout(state.pendingSave.timer);
-      var pending = { key: key, text: String(textarea.value || '') };
+      var pending = { key: key, text: editorText(textarea) };
       pending.timer = setTimeout(function () {
         if (state.pendingSave !== pending) return;
         state.pendingSave = null;
@@ -435,7 +506,10 @@
     }
 
     function isDraftTextarea(el) {
-      return !!(el && el.matches && (el === state.textarea || el.matches(TEXTAREA_SELECTORS)));
+      if (!el || !el.matches) return false;
+      if (el === state.textarea || el.matches(TEXTAREA_SELECTORS)) return true;
+      // The rich editor's body, in its frame inside the comment panel.
+      return !!(frameOf(el) && el === findRichCommentBody());
     }
 
     function attach(textarea) {
@@ -453,30 +527,64 @@
      * the startup poll below has stopped) is covered exactly once, with no
      * duplicate listeners on boxes that were already seen. Snippet Tab is
      * already handled by the document capture listener (bindSnippetCapture). */
+    function onDraftInput(e) {
+      var t = e.target;
+      if (t && t.nodeType !== 1) t = t.parentElement;
+      // In the rich editor, input lands on whatever is inside its body.
+      if (t && !isDraftTextarea(t)) {
+        var inFrame = (t.ownerDocument && t.ownerDocument !== document && t.ownerDocument.body) || (t.closest && t.closest('body'));
+        if (inFrame) t = inFrame;
+      }
+      if (!isDraftTextarea(t)) return;
+      attach(t);
+      scheduleSave(t);
+    }
+    function onDraftFocusIn(e) {
+      var t = e.target;
+      if (t && t.ownerDocument && t.ownerDocument !== document && t.ownerDocument.body) t = t.ownerDocument.body;
+      if (!isDraftTextarea(t)) return;
+      attach(t);
+      state.focus = { textarea: t, key: draftKey() };
+    }
+    function onDraftFocusOut(e) {
+      var f = state.focus;
+      var t = e.target;
+      if (t && t.ownerDocument && t.ownerDocument !== document && t.ownerDocument.body) t = t.ownerDocument.body;
+      if (!f || t !== f.textarea) return;
+      state.focus = null;
+      flushPendingSave();
+      // The student changed while this box had focus: its content may
+      // already be the next student's, so it is not saved under the key
+      // captured at focus. The flush above already kept what was typed.
+      if (!f.key || draftKey() !== f.key) return;
+      saveDraft(editorText(f.textarea), f.key);
+    }
+    function listenOn(doc) {
+      doc.addEventListener('input', onDraftInput, true);
+      doc.addEventListener('focusin', onDraftFocusIn, true);
+      doc.addEventListener('focusout', onDraftFocusOut, true);
+    }
+
+    /* Delegated, document-level listeners rather than per-textarea ones, so
+     * a comment box Canvas replaces at any point in the session (long after
+     * the startup poll below has stopped) is covered exactly once, with no
+     * duplicate listeners on boxes that were already seen. Snippet Tab is
+     * already handled by the document capture listener (bindSnippetCapture).
+     *
+     * The rich editor types inside its own frame, whose events never reach
+     * this document, and its editor can rewrite that frame's document (which
+     * drops listeners): the same listeners go on the frame's document
+     * whenever one is found, and again every so often. Adding a listener that
+     * is still there does nothing. */
     function bindDraftListeners() {
-      document.addEventListener('input', function (e) {
-        var t = e.target;
-        if (!isDraftTextarea(t)) return;
-        attach(t);
-        scheduleSave(t);
-      }, true);
-      document.addEventListener('focusin', function (e) {
-        var t = e.target;
-        if (!isDraftTextarea(t)) return;
-        attach(t);
-        state.focus = { textarea: t, key: draftKey() };
-      }, true);
-      document.addEventListener('focusout', function (e) {
-        var f = state.focus;
-        if (!f || e.target !== f.textarea) return;
-        state.focus = null;
-        flushPendingSave();
-        // The student changed while this box had focus: its content may
-        // already be the next student's, so it is not saved under the key
-        // captured at focus. The flush above already kept what was typed.
-        if (!f.key || draftKey() !== f.key) return;
-        saveDraft(f.textarea.value, f.key);
-      }, true);
+      listenOn(document);
+      var rebind = function () {
+        var body = findRichCommentBody();
+        if (body) listenOn(body.ownerDocument);
+      };
+      rebind();
+      setInterval(rebind, 1500);
+      document.addEventListener('focusin', function () { setTimeout(rebind, 0); }, true);
     }
 
     /* The outermost elements under the comments panel whose whole normalized
@@ -520,7 +628,7 @@
       document.addEventListener('click', function (e) {
         var btn = e.target && e.target.closest ? e.target.closest(SUBMIT_SELECTORS) : null;
         if (!btn || !state.textarea) return;
-        var text = String(state.textarea.value || '');
+        var text = editorText(state.textarea);
         if (!text.trim()) return;
         var key = draftKey() || state.key;
         var existing = commentNodesWithText(document.querySelector(COMMENTS_SELECTORS), normalize(text));
@@ -570,11 +678,11 @@
       // away blurs it first), and any debounced input save still pending was
       // flushed, under its own captured key, synchronously on hashchange.
       state.key = draftKey();
-      var textarea = document.querySelector(TEXTAREA_SELECTORS) || findTextareaFallback();
+      var textarea = findCommentEditor();
       if (textarea) {
         var fresh = textarea.dataset.cgpBound !== '1';
         attach(textarea);   // a replacement box restores inside attach()
-        if (!fresh && !String(textarea.value || '').trim()) restoreDraft(textarea);
+        if (!fresh && !editorText(textarea).trim()) restoreDraft(textarea);
       }
       // Also re-checked here, not just from the polling loop below: that
       // loop stops itself after 60 seconds (it exists only to catch
@@ -690,20 +798,23 @@
     // lift) the pin straight away instead of waiting for Canvas to mutate the page.
     if (CGP.settings && typeof CGP.settings.onChange === 'function') CGP.settings.onChange(pinSubmitButton);
 
+    var startedAt = Date.now();
     var poll = setInterval(function () {
-      var textarea = document.querySelector(TEXTAREA_SELECTORS) || findTextareaFallback();
+      var textarea = findCommentEditor();
       if (textarea) {
+        if (isRich(textarea) && !state.notedRich) { state.notedRich = true; CGP.diag.set('speedgrader.commentBox', 'rich'); }
         attach(textarea);
         // watchConfirmation is cheap and re-checks/re-attaches to whatever
         // the CURRENT comments container is on every tick - see its own
         // comment for why that must not be a one-time thing.
         watchConfirmation();
-      } else if (!state.sampledMiss) {
+      } else if (!state.sampledMiss && Date.now() - startedAt > 15000) {
+        // Only after SpeedGrader has had time to draw its comment box.
         state.sampledMiss = true;
         var all = Array.prototype.map.call(document.querySelectorAll('textarea'), function (t) {
           return { id: t.id || null, name: t.getAttribute('name'), className: t.className || null };
         });
-        CGP.diag.warn('speedgrader.textareaNotFound', { visibleTextareas: all.length, samples: all.slice(0, 5) });
+        CGP.diag.log('speedgrader.commentBoxNotFound', { visibleTextareas: all.length, samples: all.slice(0, 5) });
       }
     }, 700);
     setTimeout(function () { clearInterval(poll); }, 60000);

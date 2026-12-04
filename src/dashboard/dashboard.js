@@ -79,6 +79,84 @@
     return box || null;
   }
 
+  /* `order` works in a flex or grid container; Canvas's card box is one.
+   * Should a build lay the cards out some other way, the box is made a
+   * wrapping row (the cards keep their own size and margins). */
+  function reflowIfNeeded(container) {
+    var display = '';
+    try { display = getComputedStyle(container).display || ''; } catch (e) { display = ''; }
+    if (!/flex|grid/.test(display)) container.classList.add('cgp-dash-reflow');
+  }
+
+  var HEADINGS = 'h1, h2, h3, h4, [role="heading"]';
+
+  /* A heading in box that is not part of a card. */
+  function ownHeadings(box) {
+    return Array.prototype.filter.call(box.querySelectorAll(HEADINGS), function (h) {
+      return !(h.closest && h.closest(CARD));
+    });
+  }
+
+  /* Canvas can split the cards into "Published Courses" and "Unpublished
+   * Courses", each with its own heading. The cards are ordered within their
+   * own section - never across sections, which would order the sections
+   * themselves as though they were cards. Found by shape, not by Canvas's
+   * class names: under the box that holds every card, a child holding two
+   * or more cards, or holding a card and a heading of its own, is a section.
+   * Returns [{el, cards, heads, unpublished}]; one group, el null, when the
+   * cards are not split. */
+  function sectionsOf(cards) {
+    var flat = [{ el: null, cards: cards, heads: [], unpublished: false }];
+    var root = commonContainer(cards.map(function (c) { return c.el; }));
+    if (!root) return flat;
+    var list = [];
+    cards.forEach(function (c) {
+      var item = itemFor(c.el, root);
+      var g = null;
+      for (var i = 0; i < list.length; i++) if (list[i].el === item) { g = list[i]; break; }
+      if (!g) { g = { el: item, cards: [], heads: [], unpublished: false }; list.push(g); }
+      g.cards.push(c);
+    });
+    var split = list.length >= 2 && list.every(function (g) { return !!g.el; }) && list.some(function (g) {
+      return g.cards.length >= 2 || (g.el !== g.cards[0].el && ownHeadings(g.el).length > 0);
+    });
+    if (!split) return flat;
+    // A section's heading: its own, or the headings just before it (Canvas
+    // can draw "<h2>Unpublished Courses</h2>" beside the cards' grid).
+    var items = list.map(function (g) { return g.el; });
+    list.forEach(function (g) {
+      var kids = Array.prototype.slice.call(g.el.parentElement.children);
+      for (var k = kids.indexOf(g.el) - 1; k >= 0 && items.indexOf(kids[k]) < 0; k--) {
+        var sib = kids[k];
+        var isHeading = /^H[1-4]$/i.test(sib.tagName || '') || sib.getAttribute('role') === 'heading';
+        if (isHeading || ownHeadings(sib).length) g.heads.unshift(sib);
+        else break;
+      }
+      var text = ownHeadings(g.el).concat(g.heads).map(function (h) { return h.textContent || ''; }).join(' ');
+      g.unpublished = /\bunpublished\b/i.test(text);
+    });
+    return list;
+  }
+
+  /* Unpublished courses go below the published ones, whatever order Canvas
+   * draws the sections in: no class meets in a course students cannot see.
+   * A heading beside its section moves with it. */
+  function placeSections(groups) {
+    if (groups.length < 2 || !groups.some(function (g) { return g.unpublished; })) return;
+    var parent = groups[0].el && groups[0].el.parentElement;
+    if (!parent) return;
+    parent.classList.add('cgp-dash-stack');
+    var set = function (el, want) {
+      if (el.style.order !== want) el.style.order = want;
+      el.setAttribute('data-cgp-dash-order', want);
+    };
+    groups.forEach(function (g, i) {
+      var want = String((g.unpublished ? groups.length : 0) + i);
+      g.heads.forEach(function (h) { set(h, want); });
+      set(g.el, want);
+    });
+  }
+
   function DashboardController(ctx) {
     this.settings = ctx.settings;
     this.api = ctx.api;
@@ -231,6 +309,10 @@
 
   P.applySearch = function () {
     var want = !!(this.settings.values.dashboardStudentSearch && CGP.StudentSearch && this.courses && this.courses.length);
+    var rows = document.querySelectorAll('.cgp-dash-row');
+    for (var i = 0; i < rows.length; i++) {
+      if (!want || !this.searchEl || this.searchEl.parentElement !== rows[i]) rows[i].classList.remove('cgp-dash-row');
+    }
     if (!want) {
       if (this.searchEl && this.searchEl.parentElement) this.searchEl.parentElement.removeChild(this.searchEl);
       if (this.search) this.search.close();
@@ -259,6 +341,8 @@
       }
     }
     el.classList.toggle('cgp-dash-search--row', !!host.inRow);
+    // The heading row it sits in: one line, centred (dashboard.css).
+    if (host.inRow) host.parent.classList.add('cgp-dash-row');
   };
 
   /* The cards Canvas is showing, with what names each one: its title (a
@@ -328,25 +412,27 @@
     var tz = this.zone(rec);
     var pins = this.pins();
     var plan = CGP.classOrder.plan(rec.occ, cards, { tz: tz, now: this.now(), pins: pins });
-    var container = commonContainer(cards.map(function (c) { return c.el; }));
-    if (!container) { this.restore(); return; }
-    var display = '';
-    try { display = getComputedStyle(container).display || ''; } catch (e) { display = ''; }
-    // `order` works in a flex or grid container; Canvas's card box is one.
-    // Should a build lay the cards out some other way, the box is made a
-    // wrapping row (the cards keep their own size and margins).
-    if (!/flex|grid/.test(display)) container.classList.add('cgp-dash-reflow');
     var rank = Object.create(null);
     plan.order.forEach(function (id, i) { rank[id] = i; });
+    var groups = sectionsOf(cards);
     var self = this;
-    cards.forEach(function (c) {
-      var item = itemFor(c.el, container);
-      if (!item) return;
-      var want = String(rank[c.id] === undefined ? plan.order.length : rank[c.id]);
-      if (item.style.order !== want) item.style.order = want;
-      item.setAttribute('data-cgp-dash-order', want);
-      self.label(c, plan.slots[c.id] || null, plan, tz, pins[c.id] || null);
+    var placed = 0;
+    groups.forEach(function (g) {
+      var container = commonContainer(g.cards.map(function (c) { return c.el; }));
+      if (!container) return;
+      reflowIfNeeded(container);
+      g.cards.forEach(function (c) {
+        var item = itemFor(c.el, container);
+        if (!item) return;
+        var want = String(rank[c.id] === undefined ? plan.order.length : rank[c.id]);
+        if (item.style.order !== want) item.style.order = want;
+        item.setAttribute('data-cgp-dash-order', want);
+        self.label(c, plan.slots[c.id] || null, plan, tz, pins[c.id] || null);
+        placed++;
+      });
     });
+    if (!placed) { this.restore(); return; }
+    placeSections(groups);
     this.ordered = true;
     CGP.diag.set('dashboardOrdered', Object.keys(plan.slots).length + '/' + cards.length);
   };
@@ -360,6 +446,8 @@
     }
     var reflowed = document.querySelectorAll('.cgp-dash-reflow');
     for (var r = 0; r < reflowed.length; r++) reflowed[r].classList.remove('cgp-dash-reflow');
+    var stacked = document.querySelectorAll('.cgp-dash-stack');
+    for (var st = 0; st < stacked.length; st++) stacked[st].classList.remove('cgp-dash-stack');
     var labels = document.querySelectorAll('.cgp-dash-time');
     for (var l = 0; l < labels.length; l++) if (labels[l].parentElement) labels[l].parentElement.removeChild(labels[l]);
     var held = document.querySelectorAll('.cgp-dash-anchor');

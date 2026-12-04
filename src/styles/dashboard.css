@@ -32,10 +32,34 @@ html.cgp-dash .cgp-dash-search {
 html.cgp-dash .cgp-dash-search.cgp-dash-search--row {
   flex: 0 1 420px;
   width: auto;
-  min-width: 220px;
+  min-width: 200px;
   max-width: 420px;
   margin: 0 12px 0 auto;
   align-self: center;
+}
+
+/* The heading row holding the search box: one line, everything centred on
+ * it - "Dashboard" on the left, the box, then Canvas's options button -
+ * whatever Canvas's own row styles say (some builds let it wrap, which
+ * dropped the box onto a line of its own under the options button). */
+html.cgp-dash .cgp-dash-row {
+  display: flex !important;
+  flex-wrap: nowrap !important;
+  align-items: center !important;
+  gap: 0;
+}
+html.cgp-dash .cgp-dash-row > .ic-Dashboard-header__title {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-top: 0;
+  margin-bottom: 0;
+}
+html.cgp-dash .cgp-dash-row > .ic-Dashboard-header__actions {
+  flex: none;
+  float: none;
+  position: static;
+  margin-top: 0;
+  margin-bottom: 0;
 }
 html.cgp-dash .cgp-dash-search__glyph {
   position: absolute;
@@ -110,6 +134,14 @@ html.cgp-dash .cgp-dash-reflow {
   display: flex !important;
   flex-wrap: wrap;
 }
+
+/* Canvas's Published / Unpublished boxes, stacked so the unpublished one
+ * can be put last. */
+html.cgp-dash .cgp-dash-stack {
+  display: flex !important;
+  flex-direction: column;
+}
+html.cgp-dash .cgp-dash-stack > * { min-width: 0; }
 
 html.cgp-dash .cgp-dash-anchor { position: relative; }
 
