@@ -56,8 +56,6 @@ html.cgp-dash .cgp-dash-row > .ic-Dashboard-header__title {
 }
 html.cgp-dash .cgp-dash-row > .ic-Dashboard-header__actions {
   flex: none;
-  display: flex;
-  align-items: center;
   float: none;
   position: static;
   margin-top: 0;

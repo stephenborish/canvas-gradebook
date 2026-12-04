@@ -596,7 +596,21 @@ suite('SpeedGrader drafts and confirmation', (test) => {
 
   /* Canvas's rich comment editor: no visible textarea; the teacher types
    * into the body of a same-origin iframe in the comment panel. */
-  function bootRich(env) {
+  function bootRich(env, opts) {
+    if (opts && opts.rubricFirst) {
+      // A rubric's free-form comment editor, earlier in the side panel.
+      const side = mk('div', { id: 'right_side' });
+      const rubric = mk('div', { class: 'rubric_container' });
+      const rFrame = mk('iframe', { id: 'rubric_ifr' });
+      const rBody = mk('body');
+      rBody.setAttribute('contenteditable', 'true');
+      rBody.isContentEditable = true;
+      rBody.ownerDocument = { body: rBody, nodeType: 9, defaultView: { frameElement: rFrame }, addEventListener() {} };
+      rFrame.contentDocument = rBody.ownerDocument;
+      rubric.appendChild(rFrame);
+      side.appendChild(rubric);
+      env.doc.body.appendChild(side);
+    }
     const mount = mk('div', { id: 'speed_grader_comment_textarea_mount_point' });
     const frame = mk('iframe', { id: 'rce-abc_ifr' });
     mount.appendChild(frame);
@@ -646,6 +660,12 @@ suite('SpeedGrader drafts and confirmation', (test) => {
     await flush();
     a.eq(sg.body.children.length, 2, 'one paragraph per line');
     a.deep(sg.body.children.map((c) => c.textContent), ['Check your units', 'on the SA:V ratio'], 'the draft is back');
+  });
+
+  test('a rubric’s rich editor earlier in the panel is not taken for the comment box', () => {
+    const env = speedGraderEnv();
+    const sg = bootRich(env, { rubricFirst: true });
+    a.eq(sg.handle.state.textarea, sg.body, 'the comment editor, not the rubric’s');
   });
 
   test('the rich editor’s frame document replaced: its listeners go back on', () => {

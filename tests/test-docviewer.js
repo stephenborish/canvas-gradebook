@@ -242,7 +242,7 @@ suite('DocViewer: comments', (test) => {
   function pinPopup(t, opts) {
     const del = el('button', { 'aria-label': 'Delete' });
     del.setRect({ left: 700, top: 200, width: 24, height: 24 });
-    const pop = el('div', { class: 'PinPopup' });
+    const pop = el('div', { class: 'PinPopup', 'aria-label': 'Comment thread' });
     pop.style.position = opts && opts.inList ? 'static' : 'absolute';
     pop.setRect({ left: 500, top: 190, width: 300, height: 160 });
     let more = null;
@@ -304,6 +304,59 @@ suite('DocViewer: comments', (test) => {
     a.eq(p.del.clicks, 1);
     await settle();
     a.eq(p.yes.clicks, 1);
+  }));
+
+  test('a floating box that is not an annotation’s (a menu with Options / Remove) is left alone', () => withShim(() => {
+    const t = viewer({ noPopup: true });
+    const remove = el('button', { text: 'Remove' });
+    remove.setRect({ left: 700, top: 200, width: 60, height: 24 });
+    const menu = el('div', { class: 'Menu' }, [remove]);
+    menu.style.position = 'absolute';
+    menu.setRect({ left: 650, top: 190, width: 200, height: 80 });
+    t.doc.body.appendChild(menu);
+    remove.clicks = 0; remove.addEventListener('click', () => { remove.clicks++; });
+    t.tools.scan();
+    const e = key(t.doc.body, 'Backspace');
+    t.tools.onKey(e);
+    a.eq(remove.clicks, 0);
+    a.not(e.defaultPrevented);
+    a.eq(menu.querySelector('.cgp-dv-trash'), null, 'no trash on it');
+  }));
+
+  test('an “are you sure?” box already showing is never answered', () => withShim(async () => {
+    const t = viewer({ noPopup: true });
+    const ok = el('button', { text: 'OK' });
+    ok.setRect({ left: 10, top: 10, width: 40, height: 20 });
+    const notice = el('div', { role: 'dialog' }, [ok]);
+    notice.setRect({ left: 0, top: 0, width: 200, height: 100 });
+    t.doc.body.appendChild(notice);
+    ok.clicks = 0; ok.addEventListener('click', () => { ok.clicks++; });
+    const p = pinPopup(t);
+    t.tools.scan();
+    t.tools.onKey(key(t.doc.body, 'Delete'));
+    await settle();
+    a.eq(p.del.clicks, 1);
+    a.eq(p.yes.clicks, 1, 'the new confirm box is answered');
+    a.eq(ok.clicks, 0, 'the old one is not');
+  }));
+
+  test('the hover trash deletes the pin pointed at, even with another pin’s pop-up open', () => withShim(async () => {
+    const t = viewer({ noPopup: true });
+    const p = pinPopup(t);            // pin A's pop-up, open
+    const pinB = el('div', { 'aria-label': 'Point annotation' });
+    pinB.setRect({ left: 200, top: 500, width: 20, height: 20 });
+    t.doc.body.appendChild(pinB);
+    let opened = 0;
+    pinB.dispatchEvent = () => { opened++; return true; };
+    t.tools.win.MouseEvent = function (type) { this.type = type; };
+    t.tools.scan();
+    t.tools.onHover({ target: pinB });
+    const trash = t.doc.querySelector('.cgp-dv-trash--hover');
+    a.ok(trash, 'shown beside the pin');
+    a.eq(p.del.clicks, 0);
+    trash.click();
+    a.eq(opened, 1, 'pin B is opened first');
+    a.eq(p.del.clicks, 0, 'pin A is not deleted straight away');
   }));
 
   test('never a Delete outside a pop-up (a list of comments), nor while typing', () => withShim(() => {

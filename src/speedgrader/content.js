@@ -46,15 +46,31 @@
   /* Canvas's rich comment editor (TinyMCE) has no visible textarea: the
    * teacher types into the <body> of its own same-origin iframe, inside
    * SpeedGrader's comment panel. That body, or null. */
+  var COMMENT_EDITOR_HOMES =
+    '#speedgrader_comment_textarea_mount_point, #speed_grader_comment_textarea_mount_point, #add_a_comment, ' +
+    '.comment_area, #comment-form';
+
+  function editableBodyOf(frame) {
+    var body = null;
+    try { body = frame.contentDocument && frame.contentDocument.body; } catch (e) { body = null; }
+    return body && (body.isContentEditable || body.getAttribute('contenteditable') === 'true') ? body : null;
+  }
+
+  /* The submission comment's editor, never another rich editor in the side
+   * panel (a rubric's free-form comment, a dialog's message): one in
+   * SpeedGrader's comment area; failing that, the panel's only one. */
   function findRichCommentBody() {
     var frames = document.querySelectorAll('iframe');
+    var loose = [];
     for (var i = 0; i < frames.length; i++) {
       if (!frames[i].closest || !frames[i].closest(COMMENT_CONTAINERS)) continue;
-      var body = null;
-      try { body = frames[i].contentDocument && frames[i].contentDocument.body; } catch (e) { body = null; }
-      if (body && (body.isContentEditable || body.getAttribute('contenteditable') === 'true')) return body;
+      var body = editableBodyOf(frames[i]);
+      if (!body) continue;
+      if (frames[i].closest(COMMENT_EDITOR_HOMES)) return body;
+      if (frames[i].closest('.rubric_container, #rubric_assessments, [class*="rubric" i]')) continue;
+      loose.push(body);
     }
-    return null;
+    return loose.length === 1 ? loose[0] : null;
   }
 
   /** The comment box: a plain textarea, or the rich editor's body. */
@@ -86,7 +102,12 @@
     el.innerHTML = String(text).split('\n').map(function (line) {
       return '<p>' + (line ? esc(line) : '<br>') + '</p>';
     }).join('');
-    try { el.dispatchEvent(new (doc.defaultView || window).Event('input', { bubbles: true })); } catch (e) { /* ignore */ }
+    // input, then keyup and change: the editor records an edit (an undo
+    // level, Canvas's "has content") on those, not on the text alone.
+    var view = doc.defaultView || window;
+    ['input', 'keyup', 'change'].forEach(function (type) {
+      try { el.dispatchEvent(new view.Event(type, { bubbles: true })); } catch (e) { /* ignore */ }
+    });
   }
 
   var COMMENTS_SELECTORS = ['#comments', '#comment_list', '.comment_list', '.comments'].join(', ');
@@ -488,9 +509,7 @@
       if (!el || !el.matches) return false;
       if (el === state.textarea || el.matches(TEXTAREA_SELECTORS)) return true;
       // The rich editor's body, in its frame inside the comment panel.
-      var frame = frameOf(el);
-      return !!(frame && el === el.ownerDocument.body && frame.closest && frame.closest(COMMENT_CONTAINERS) &&
-        (el.isContentEditable || el.getAttribute('contenteditable') === 'true'));
+      return !!(frameOf(el) && el === findRichCommentBody());
     }
 
     function attach(textarea) {
@@ -783,7 +802,7 @@
     var poll = setInterval(function () {
       var textarea = findCommentEditor();
       if (textarea) {
-        if (isRich(textarea)) CGP.diag.set('speedgrader.commentBox', 'rich');
+        if (isRich(textarea) && !state.notedRich) { state.notedRich = true; CGP.diag.set('speedgrader.commentBox', 'rich'); }
         attach(textarea);
         // watchConfirmation is cheap and re-checks/re-attaches to whatever
         // the CURRENT comments container is on every tick - see its own

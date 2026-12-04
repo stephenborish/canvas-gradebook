@@ -88,54 +88,72 @@
     if (!/flex|grid/.test(display)) container.classList.add('cgp-dash-reflow');
   }
 
-  var SECTION = '.ic-DashboardCard__box';
+  var HEADINGS = 'h1, h2, h3, h4, [role="heading"]';
+
+  /* A heading in box that is not part of a card. */
+  function ownHeadings(box) {
+    return Array.prototype.filter.call(box.querySelectorAll(HEADINGS), function (h) {
+      return !(h.closest && h.closest(CARD));
+    });
+  }
 
   /* Canvas can split the cards into "Published Courses" and "Unpublished
-   * Courses", each its own box with its own heading. The cards are ordered
-   * within their own box - never across boxes, which would order the boxes
-   * themselves as though they were cards - and [{el, cards, unpublished}]
-   * says which box holds which. One group, el null, when the cards are not
-   * split. */
+   * Courses", each with its own heading. The cards are ordered within their
+   * own section - never across sections, which would order the sections
+   * themselves as though they were cards. Found by shape, not by Canvas's
+   * class names: under the box that holds every card, a child holding two
+   * or more cards, or holding a card and a heading of its own, is a section.
+   * Returns [{el, cards, heads, unpublished}]; one group, el null, when the
+   * cards are not split. */
   function sectionsOf(cards) {
+    var flat = [{ el: null, cards: cards, heads: [], unpublished: false }];
+    var root = commonContainer(cards.map(function (c) { return c.el; }));
+    if (!root) return flat;
     var list = [];
     cards.forEach(function (c) {
-      var sec = c.el.closest ? c.el.closest(SECTION) : null;
+      var item = itemFor(c.el, root);
       var g = null;
-      for (var i = 0; i < list.length; i++) if (list[i].el === sec) { g = list[i]; break; }
-      if (!g) { g = { el: sec, cards: [], unpublished: false }; list.push(g); }
+      for (var i = 0; i < list.length; i++) if (list[i].el === item) { g = list[i]; break; }
+      if (!g) { g = { el: item, cards: [], heads: [], unpublished: false }; list.push(g); }
       g.cards.push(c);
     });
-    if (list.length < 2 || list.some(function (g) { return !g.el; })) {
-      return [{ el: null, cards: cards, unpublished: false }];
-    }
-    list.forEach(function (g) { g.unpublished = isUnpublishedSection(g.el); });
+    var split = list.length >= 2 && list.every(function (g) { return !!g.el; }) && list.some(function (g) {
+      return g.cards.length >= 2 || (g.el !== g.cards[0].el && ownHeadings(g.el).length > 0);
+    });
+    if (!split) return flat;
+    // A section's heading: its own, or the headings just before it (Canvas
+    // can draw "<h2>Unpublished Courses</h2>" beside the cards' grid).
+    var items = list.map(function (g) { return g.el; });
+    list.forEach(function (g) {
+      var kids = Array.prototype.slice.call(g.el.parentElement.children);
+      for (var k = kids.indexOf(g.el) - 1; k >= 0 && items.indexOf(kids[k]) < 0; k--) {
+        var sib = kids[k];
+        var isHeading = /^H[1-4]$/i.test(sib.tagName || '') || sib.getAttribute('role') === 'heading';
+        if (isHeading || ownHeadings(sib).length) g.heads.unshift(sib);
+        else break;
+      }
+      var text = ownHeadings(g.el).concat(g.heads).map(function (h) { return h.textContent || ''; }).join(' ');
+      g.unpublished = /\bunpublished\b/i.test(text);
+    });
     return list;
   }
 
-  /* The box's own heading ("Unpublished Courses (1)"), not a card's text. */
-  function isUnpublishedSection(sec) {
-    var heads = sec.querySelectorAll('h1, h2, h3, h4, [role="heading"]');
-    for (var i = 0; i < heads.length; i++) {
-      if (heads[i].closest && heads[i].closest(CARD)) continue;
-      if (/\bunpublished\b/i.test(String(heads[i].textContent || ''))) return true;
-    }
-    return false;
-  }
-
   /* Unpublished courses go below the published ones, whatever order Canvas
-   * draws the boxes in: no class meets in a course students cannot see. */
+   * draws the sections in: no class meets in a course students cannot see.
+   * A heading beside its section moves with it. */
   function placeSections(groups) {
     if (groups.length < 2 || !groups.some(function (g) { return g.unpublished; })) return;
-    var els = groups.map(function (g) { return g.el; });
-    var parent = commonContainer(els);
+    var parent = groups[0].el && groups[0].el.parentElement;
     if (!parent) return;
     parent.classList.add('cgp-dash-stack');
+    var set = function (el, want) {
+      if (el.style.order !== want) el.style.order = want;
+      el.setAttribute('data-cgp-dash-order', want);
+    };
     groups.forEach(function (g, i) {
-      var item = itemFor(g.el, parent);
-      if (!item) return;
       var want = String((g.unpublished ? groups.length : 0) + i);
-      if (item.style.order !== want) item.style.order = want;
-      item.setAttribute('data-cgp-dash-order', want);
+      g.heads.forEach(function (h) { set(h, want); });
+      set(g.el, want);
     });
   }
 

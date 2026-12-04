@@ -377,6 +377,27 @@ suite('dashboard: the page', (test) => {
     a.eq(wrap.classList.contains('cgp-dash-stack'), false);
   }));
 
+  test('sections drawn as heading + grid side by side (no Canvas box class): the unpublished pair goes last, heading and all', () => withPage(({ CGP, page, ctrl, values, F }) => {
+    const wrap = new F('div');
+    page.dash.removeChild(page.box);
+    page.dash.appendChild(wrap);
+    const h = (text) => { const e = new F('h2'); e.textContent = text; wrap.appendChild(e); return e; };
+    const grid = () => { const g = new F('div'); wrap.appendChild(g); return g; };
+    const uHead = h('Unpublished Courses (1)');
+    const uGrid = grid();
+    const pHead = h('Published Courses (3)');
+    const pGrid = grid();
+    uGrid.appendChild(page.cards['4']);
+    ['1', '2', '3'].forEach((id) => pGrid.appendChild(page.cards[id]));
+    values.courseCalendarUrl = URL;
+    ctrl.calendar = calendarRecord(CGP);
+    ctrl.apply();
+    a.deep(orders(page).slice(0, 3), ['2', '0', '1'], 'cards ordered within the published grid');
+    a.ok(Number(uGrid.style.order) > Number(pGrid.style.order), 'unpublished grid below the published one');
+    a.eq(uHead.style.order, uGrid.style.order, 'its heading moves with it');
+    a.eq(pHead.style.order, pGrid.style.order);
+  }));
+
   test('a stored calendar for an address since replaced is not used; the new one is asked for once', () => withPage(({ CGP, page, ctrl, values, sent }) => {
     values.courseCalendarUrl = URL;
     ctrl.calendar = Object.assign(calendarRecord(CGP), { url: 'https://example.com/old.ics' });

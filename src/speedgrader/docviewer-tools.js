@@ -64,6 +64,7 @@
   var DELETE = /^\s*(delete|remove|trash)(\s+(this\s+)?(annotation|comment|point|pin|mark|reply))?\s*$/i;
   var MORE = /^\s*(more|more options|more actions|options|actions|(annotation|comment) (options|actions|menu)|menu|\u2026|\.\.\.|\u22ee|\u22ef)\s*$/i;
   var CONFIRM = /^\s*(delete|remove|yes|ok|confirm|yes,? delete( it)?)\s*$/i;
+  var ANNOTATION_HINT = /comment|annotation|reply|\bpoint\b|\bpin\b/i;
   var PIN = /\bpoint\b|\bpin\b|\bcomment\b|\bannotation\b/i;
   var WAIT_MS = 1500;      // for a menu or "are you sure?" box to show
   var POLL_MS = 50;
@@ -593,11 +594,24 @@
   P.openAnnotation = function () {
     // Only inside a pop-up over the page: never a Delete in a list of
     // comments elsewhere, which would delete some other annotation.
-    var inPopup = this.popupOf.bind(this);
+    var self = this;
+    var inPopup = function (el) { var box = self.popupOf(el); return !!(box && self.isAnnotationPopup(box)); };
     var del = this.controls(null, DELETE).filter(inPopup)[0] || null;
     var more = del ? null : (this.controls(null, MORE).filter(inPopup)[0] || null);
     if (!del && !more) return null;
     return { box: this.popupOf(del || more), del: del, more: more };
+  };
+
+  /* An annotation's pop-up, not some other floating box (a menu, a
+   * notice): it holds a comment box, or something named as a comment,
+   * annotation or reply. */
+  P.isAnnotationPopup = function (box) {
+    if (box.querySelector('textarea')) return true;
+    if (ANNOTATION_HINT.test((box.getAttribute('aria-label') || '') + ' ' + String(box.getAttribute('class') || ''))) return true;
+    return Array.prototype.some.call(box.querySelectorAll('[aria-label], [role="article"], [class]'), function (el) {
+      if (isOurs(el)) return false;
+      return ANNOTATION_HINT.test((el.getAttribute('aria-label') || '') + ' ' + String(el.getAttribute('class') || ''));
+    });
   };
 
   /* Waits (up to WAIT_MS) for find() to return something; then do(it). */
@@ -616,12 +630,16 @@
    * one), then the Delete / Yes of the "are you sure?" box, if one shows. */
   P.deleteAnnotation = function (open) {
     var self = this;
+    var DIALOGS = '[role="dialog"], [role="alertdialog"], dialog';
     var press = function (del) {
+      // Only an "are you sure?" box that this Delete opens: never one that
+      // was already showing.
+      var already = Array.prototype.slice.call(self.doc.querySelectorAll(DIALOGS)).filter(visible);
       del.click();
       self.when(function () {
-        var dialogs = Array.prototype.slice.call(self.doc.querySelectorAll('[role="dialog"], [role="alertdialog"], dialog'));
+        var dialogs = Array.prototype.slice.call(self.doc.querySelectorAll(DIALOGS));
         for (var i = 0; i < dialogs.length; i++) {
-          if (!visible(dialogs[i]) || isOurs(dialogs[i]) || dialogs[i].contains(del)) continue;
+          if (!visible(dialogs[i]) || isOurs(dialogs[i]) || dialogs[i].contains(del) || already.indexOf(dialogs[i]) >= 0) continue;
           var yes = self.controls(dialogs[i], CONFIRM)[0];
           if (yes) return yes;
         }
@@ -630,8 +648,16 @@
     };
     if (open.del) { press(open.del); return; }
     if (!open.more) return;
+    // The menu it opens is a floating box of its own (it need not look like
+    // a comment): a Delete in a box that was not there before the click.
+    var old = Array.prototype.slice.call(this.doc.querySelectorAll('[role="menu"], [role="listbox"], [role="dialog"]'));
     open.more.click();
-    this.when(function () { return self.controls(null, DELETE).filter(self.popupOf.bind(self))[0] || null; }, press);
+    this.when(function () {
+      return self.controls(null, DELETE).filter(function (d) {
+        var box = self.popupOf(d);
+        return !!box && (box === open.box || open.box.contains(box) || old.every(function (o) { return !o.contains(d); }));
+      })[0] || null;
+    }, press);
   };
 
   /* A trash button on each open pop-up that has a way to delete: one click. */
@@ -695,20 +721,27 @@
         var target = b.cgpPin;
         b.style.display = 'none';
         if (!target || !target.isConnected) return;
-        var open = self.openAnnotation();
-        if (open) { self.deleteAnnotation(open); return; }
+        // Always this pin's own pop-up: one already open may be another
+        // pin's. Opened by a click on the pin, then given a moment to show
+        // this pin's comment before its Delete is pressed.
         target.dispatchEvent(new self.win.MouseEvent('click', { bubbles: true, cancelable: true, view: self.win }));
-        self.when(self.openAnnotation, self.deleteAnnotation);
+        setTimeout(function () { self.when(self.openAnnotation, self.deleteAnnotation); }, 200);
         if (CGP.diag) CGP.diag.bump('docviewer.deleteByHover');
       });
       this.doc.body.appendChild(b);
     }
+    // Placed on the screen (fixed), and hidden when anything scrolls:
+    // DocViewer scrolls its pages in a box of its own, which would leave the
+    // button behind while the pin moves away.
     var r = pin.getBoundingClientRect();
-    var sx = this.win.scrollX || 0, sy = this.win.scrollY || 0;
     b.cgpPin = pin;
     b.style.display = '';
-    b.style.left = Math.round(r.right + sx + 2) + 'px';
-    b.style.top = Math.round(r.top + sy - 2) + 'px';
+    b.style.left = Math.round(r.right + 2) + 'px';
+    b.style.top = Math.round(r.top - 2) + 'px';
+    if (!this.hoverScrollBound) {
+      this.hoverScrollBound = true;
+      this.doc.addEventListener('scroll', function () { if (self.hoverTrash) self.hoverTrash.style.display = 'none'; }, true);
+    }
     clearTimeout(this.hoverTimer);
     var hide = function () { b.style.display = 'none'; };
     this.hoverTimer = setTimeout(hide, 2500);
@@ -784,7 +817,7 @@
       'button.cgp-dv-trash:hover{background:#a5281b!important}',
       'button.cgp-dv-trash:focus-visible{outline:2px solid #fff!important;outline-offset:1px}',
       'button.cgp-dv-trash--popup{position:absolute!important;top:-12px!important;right:-12px!important}',
-      'button.cgp-dv-trash--hover{position:absolute!important}',
+      'button.cgp-dv-trash--hover{position:fixed!important}',
       'textarea[data-cgp-dv-comment]{box-sizing:border-box!important;min-height:120px!important;font-size:14.5px!important;',
       'line-height:1.45!important;padding:8px 10px!important;resize:vertical!important}',
       '[data-cgp-dv-popup] textarea[data-cgp-dv-comment]{width:100%!important;min-width:min(340px,86vw)!important;resize:both!important}'
