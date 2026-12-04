@@ -130,9 +130,17 @@
     if (!from) return null;
     var best = null;
     var vw = (doc.defaultView && doc.defaultView.innerWidth) || 0;
+    // Measured at its own size: the header this file zooms back (counterZoom)
+    // reports itself, and the toolbar in it, that many times taller. Taken as
+    // is, the toolbar was "too tall to be a toolbar" once zoomed back, so the
+    // zoom came off, and went on again on the next look - a toolbar flicking
+    // between big and small.
+    var held = doc.querySelector('[data-cgp-dv-zoomed]');
+    var k = held ? (Number(held.style.zoom) || 1) : 1;
     for (var el = from.parentElement; el && el !== doc.body && el !== doc.documentElement; el = el.parentElement) {
       var r = el.getBoundingClientRect();
-      if (r.height > 120) break;
+      var h = held && held.contains(el) ? r.height / k : r.height;
+      if (h > 120) break;
       best = el;
       if (vw && r.width >= vw * 0.9) break;
     }

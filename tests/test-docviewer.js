@@ -152,6 +152,34 @@ suite('DocViewer: fit the page', (test) => {
     a.eq(header.style.zoom || '', '', 'back to normal at zoom 1');
   }));
 
+  test('a zoomed-back header measures bigger, as in Chrome: it stays zoomed, scan after scan (no flicker)', () => withShim(async () => {
+    const t = viewer();
+    const header = el('div', { class: 'Header' });
+    header.setRect({ left: 0, top: 0, width: 1100, height: 56 });
+    t.doc.body.insertBefore(header, t.bar);
+    header.appendChild(t.bar);
+    // Chrome reports a zoomed box (and everything in it) at its zoomed size.
+    [header, t.bar, t.zoomIn, t.zoomOut].forEach((n) => {
+      const plain = n.getBoundingClientRect.bind(n);
+      n.getBoundingClientRect = () => {
+        const r = plain();
+        const k = Number(header.style.zoom) || 1;
+        return { left: r.left, top: r.top * k, width: r.width, height: r.height * k, right: r.right, bottom: (r.top + r.height) * k };
+      };
+    });
+    t.tools.storage = { get: async () => ({ [t.CGP.docViewer.MODE_KEY]: 'page' }), set: async () => {} };
+    t.tools.send = (z) => { t.sent.push(z); return Promise.resolve({ ok: true, z: z === null ? 0.3 : z }); };
+    t.tools.fit = () => {};
+    await t.tools.start();
+    const want = String(Math.round(1000 / 0.3) / 1000);
+    a.eq(header.style.zoom, want);
+    for (let i = 0; i < 4; i++) {
+      t.tools.scan();
+      a.eq(header.style.zoom, want, 'still zoomed back after scan ' + (i + 1));
+      a.ok(t.doc.querySelector('.cgp-dv-fit'), 'the Fit buttons stay too');
+    }
+  }));
+
   test('DocViewer’s own + / - after a fit: back to its own zoom, from where the fit left it', () => withShim(() => {
     const t = viewer();
     t.tools.scan();
