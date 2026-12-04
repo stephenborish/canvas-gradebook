@@ -63,6 +63,9 @@
     // deliberately clears the status - which is exactly the status M just
     // asked for. The M flow already keeps the model truthful on its own.
     this._nativeMPending = new Set();
+    // The grade-cell editor that is open right now (the last one focusin saw
+    // that has not had its focusout yet) - see onModelCell.
+    this._openEditor = null;
   }
 
   var P = KeyboardGradingController.prototype;
@@ -71,6 +74,7 @@
     document.addEventListener('keydown', this.onKeyDown.bind(this), true);
     document.addEventListener('focusin', this.onFocusIn.bind(this), true);
     document.addEventListener('focusout', this.onFocusOut.bind(this), true);
+    if (this.model && typeof this.model.on === 'function') this.model.on('cell', this.onModelCell.bind(this));
   };
 
   /* ------------------------------------------------------- editor bookkeeping */
@@ -109,6 +113,51 @@
       assignmentId: info.assignmentId,
       userId: info.studentId
     });
+    this._openEditor = el;
+  };
+
+  /* A grade this extension wrote (or learned of) landed on the cell whose
+   * editor is ALREADY open. onFocusIn shows the real grade in an editor that
+   * opens after such a write; this does the same for one that opened before
+   * it - otherwise the editor goes on holding Canvas's stale value, Canvas's
+   * own store is then brought up to date underneath it, and the moment the
+   * teacher clicks away Canvas sees the editor "changed" and saves the stale
+   * value over the new grade.
+   *
+   * That is exactly what a multi-cell entry did to the cell just below the
+   * one the teacher started in: applyToken closes the editor open on that
+   * first cell with Enter, Canvas answers Enter by moving down and opening an
+   * editor on the next row - one of the cells being written - and the blank
+   * (or old) grade it opened with was saved over the bulk value, so that one
+   * cell came out empty.
+   *
+   * Only an untouched editor is updated: anything the teacher has typed into
+   * it since it opened is theirs and is left alone. */
+  P.onModelCell = function (payload) {
+    var el = this._openEditor;
+    if (!el || !payload) return;
+    if (el.isConnected === false) { this._openEditor = null; return; }
+    var watch = this._editorWatch.get(el);
+    if (!watch || watch.cancelled) return;
+    if (String(watch.assignmentId) !== String(payload.assignmentId) ||
+        String(watch.userId) !== String(payload.userId)) return;
+    var rec = payload.record;
+    // No overlay means Canvas's own store holds the grade (or our write was
+    // undone) - nothing newer than what Canvas itself shows to put in.
+    if (!rec || rec.override === null || rec.override === undefined) return;
+    if (!this.adapter || typeof this.adapter.setEditorValue !== 'function') return;
+    var now = String(el.value === undefined ? '' : el.value);
+    var baseline = watch.shown === undefined ? watch.value : watch.shown;
+    if (now !== baseline) return;            // the teacher has typed: theirs wins
+    var truth = rec.override === '\u2013' ? '' : String(rec.override);
+    if (truth === now) return;
+    this.adapter.setEditorValue(el, truth);
+    try {
+      if (typeof document !== 'undefined' && document.activeElement === el && typeof el.select === 'function') el.select();
+    } catch (_) { /* ignore */ }
+    // What the teacher now sees: closing the editor unchanged is not an edit.
+    watch.shown = truth;
+    CGP.diag.bump('keyboard.openEditorFollowedWrite');
   };
 
   /* Same grade, typed two ways ("8" / "8.0", "a-" / "A-")? */
@@ -125,6 +174,7 @@
     var el = e.target;
     var cell = el && el.closest ? el.closest('.slick-cell') : null;
     if (cell && this.registry) this.registry.invalidate(cell);
+    if (this._openEditor === el) this._openEditor = null;
 
     // Only an editor we saw open is followed up on. With no record of what
     // it held when it opened there is no telling whether anything changed,
