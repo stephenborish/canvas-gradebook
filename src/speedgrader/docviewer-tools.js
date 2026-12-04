@@ -167,6 +167,19 @@
     return null;
   }
 
+  /* Whether el, or one of the few boxes around it, is laid over the page
+   * (position absolute or fixed). Unknown (no computed styles): yes. */
+  function floats(el, win) {
+    var gcs = win && win.getComputedStyle;
+    if (typeof gcs !== 'function') return true;
+    for (var i = 0; el && i < 4 && el.nodeType === 1; i++, el = el.parentElement) {
+      var p = '';
+      try { p = gcs.call(win, el).position; } catch (e) { return true; }
+      if (p === 'absolute' || p === 'fixed') return true;
+    }
+    return false;
+  }
+
   function isTyping(el) {
     if (!el) return false;
     var tag = (el.tagName || '').toLowerCase();
@@ -187,6 +200,11 @@
     this.fitTries = 0;
     this.lastAsked = null;
     this.group = null;
+    this.fitView = null;
+    // Whether the page this frame sits in can zoom it (SpeedGrader answers;
+    // DocViewer shown anywhere else - a submission's own page - does not):
+    // the Fit buttons appear only once it has said so.
+    this.canZoom = false;
   }
 
   var P = DocViewerTools.prototype;
@@ -213,6 +231,7 @@
     // The next student's file can load into a frame still zoomed for the
     // last one: ask the page how it is zoomed before anything is measured.
     return ready.then(function () { return self.send(null); }).then(function (res) {
+      if (res && res.ok) self.canZoom = true;
       if (res && res.ok && typeof res.z === 'number') self.z = res.z;
       if (!self.mode && self.z !== 1) self.applyZoom(1);
       self.scan();
@@ -236,10 +255,11 @@
     var zoom = zoomButtons(doc);
     var bar = toolbar(doc, zoom);
     this.bar = bar;
-    if (bar) this.placeButtons(zoom);
+    if (bar && this.canZoom) this.placeButtons(zoom);
+    else if (this.group && this.group.parentElement) this.group.parentElement.removeChild(this.group);
     this.tidyCommentBoxes();
     this.counterZoom(bar);
-    if (this.mode) this.fit();
+    if (this.mode && this.canZoom) this.fit();
   };
 
   /* ------------------------------------------------------------ fitting */
@@ -284,8 +304,10 @@
     return g;
   };
 
-  /* The teacher's choice: remembered for the next file. */
-  P.choose = function (mode) {
+  /* The teacher's choice: remembered for the next file. keepZoom (DocViewer's
+   * own + / - pressed after a fit): stop fitting, but leave the zoom where the
+   * fit put it, so its - makes the page smaller from there, not bigger. */
+  P.choose = function (mode, keepZoom) {
     this.mode = mode;
     this.fitTries = 0;
     if (this.storage) {
@@ -294,7 +316,7 @@
       try { Promise.resolve(this.storage.set(o)).catch(function () { /* this tab only */ }); } catch (e) { /* ignore */ }
     }
     if (CGP.diag) CGP.diag.bump('docviewer.fit.' + (mode || 'off'));
-    if (!mode) this.applyZoom(1);
+    if (!mode && !keepZoom) this.applyZoom(1);
     this.scan();
   };
 
@@ -306,9 +328,17 @@
   };
 
   P.fit = function () {
+    // Mid-request the frame's size and this.z disagree: measure after.
+    if (this.lastAsked !== null) return;
     var page = biggest(pages(this.doc, this.bar));
     if (!page) return;
-    var want = fitZoom(page, this.view(), this.mode);
+    var view = this.view();
+    // The viewer itself changed size (the window, SpeedGrader's panel): a
+    // fresh set of tries. A zoom alone leaves its size on screen as it was.
+    var last = this.fitView;
+    if (last && (Math.abs(view.width - last.width) > 2 || Math.abs(view.height - last.height) > 2)) this.fitTries = 0;
+    this.fitView = view;
+    var want = fitZoom(page, view, this.mode);
     // DocViewer may re-fit its pages to the wider frame: a few tries, then
     // whatever it settled on.
     if (Math.abs(want - this.z) < 0.01 || this.fitTries > 4) return;
@@ -400,7 +430,11 @@
       var c = commentBox(t);
       if (!c) return;
       t.setAttribute('data-cgp-dv-comment', '');
-      c.box.setAttribute('data-cgp-dv-popup', '');
+      // Widened (and kept at its normal size when the frame is zoomed) only
+      // when it floats over the page - a pop-up. A reply box in DocViewer's
+      // comment list, in the page's flow, keeps its width: only its text
+      // box grows taller.
+      if (floats(c.box, self.win)) c.box.setAttribute('data-cgp-dv-popup', '');
       var mac = /Mac|iPhone|iPad/.test((self.win.navigator && self.win.navigator.platform) || '');
       if (!t.getAttribute('title')) t.setAttribute('title', (mac ? '⌘' : 'Ctrl') + '+Enter saves this comment');
       if (CGP.diag) CGP.diag.bump('docviewer.commentBox');
@@ -449,7 +483,7 @@
     var b = e.target && e.target.closest && e.target.closest('button, [role="button"]');
     if (!b || isOurs(b)) return;
     var l = labelOf(b);
-    if (ZOOM_IN.test(l) || ZOOM_OUT.test(l)) this.choose('');
+    if (ZOOM_IN.test(l) || ZOOM_OUT.test(l)) this.choose('', true);
   };
 
   P.injectStyle = function () {
@@ -467,8 +501,9 @@
       '.cgp-dv-fit button.cgp-dv-fit__btn:focus-visible{outline:2px solid #fff!important;outline-offset:2px}',
       '.cgp-dv-fit button.cgp-dv-fit__btn[aria-pressed="true"]{background:#fff!important;color:#2d3b45!important;border-color:#fff!important}',
       '[data-cgp-dv-popup]{min-width:min(380px,90vw)!important;max-width:none!important}',
-      'textarea[data-cgp-dv-comment]{box-sizing:border-box!important;width:100%!important;min-width:min(340px,86vw)!important;',
-      'min-height:120px!important;font-size:14.5px!important;line-height:1.45!important;padding:8px 10px!important;resize:both!important}'
+      'textarea[data-cgp-dv-comment]{box-sizing:border-box!important;min-height:120px!important;font-size:14.5px!important;',
+      'line-height:1.45!important;padding:8px 10px!important;resize:vertical!important}',
+      '[data-cgp-dv-popup] textarea[data-cgp-dv-comment]{width:100%!important;min-width:min(340px,86vw)!important;resize:both!important}'
     ].join('');
     (doc.head || doc.documentElement).appendChild(s);
   };

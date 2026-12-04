@@ -905,7 +905,9 @@
   GradebookModel.prototype.restoreCell = function (assignmentId, userId, snapshot) {
     var k = this.key(assignmentId, userId);
     if (snapshot) this.cells.set(k, snapshot); else this.cells.delete(k);
-    this.emit('cell', { assignmentId: String(assignmentId), userId: String(userId), record: snapshot || null });
+    // restored: a write was undone (it failed) - an editor showing what that
+    // write put in goes back to what Canvas holds (keyboard.js onModelCell).
+    this.emit('cell', { assignmentId: String(assignmentId), userId: String(userId), record: snapshot || null, restored: true });
   };
 
   /* opts.commentsAuthoritative: the read asked for submission_comments, so

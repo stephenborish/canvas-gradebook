@@ -204,7 +204,8 @@
     var self = this;
     this.ensureMenu();
     this.menu.classList.add('cgp-course-menu--on');
-    if (this.toggle) this.toggle.setAttribute('aria-expanded', 'true');
+    // Inline, the box itself (a combobox) carries it, not its wrapper.
+    if (this.toggle && !this.inline) this.toggle.setAttribute('aria-expanded', 'true');
     if (this.inlineInput) this.inlineInput.setAttribute('aria-expanded', 'true');
     this.position();
     this.loadIndex();
@@ -216,7 +217,7 @@
 
   P.close = function () {
     if (this.menu) this.menu.classList.remove('cgp-course-menu--on');
-    if (this.toggle) this.toggle.setAttribute('aria-expanded', 'false');
+    if (this.toggle && !this.inline) this.toggle.setAttribute('aria-expanded', 'false');
     if (this.inlineInput) this.inlineInput.setAttribute('aria-expanded', 'false');
   };
 

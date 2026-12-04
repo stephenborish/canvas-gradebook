@@ -718,6 +718,16 @@ suite('write safety: editing after a bulk entry', (test) => {
     a.eq(h.input.value, '', 'nothing put in from a record with no overlay');
   });
 
+  test('a write that is undone (it failed) puts the open editor back to what Canvas holds', () => {
+    const h = setup({ grade: '', override: null });
+    h.input.value = '';
+    h.kb.onFocusIn({ target: h.input });
+    h.kb.onModelCell({ assignmentId: '50', userId: '10', record: { override: '85' } });
+    a.eq(h.input.value, '85', 'the write shows in the open editor');
+    h.kb.onModelCell({ assignmentId: '50', userId: '10', record: null, restored: true });
+    a.eq(h.input.value, '', 'rolled back: Canvas’s own value again, so closing it saves nothing');
+  });
+
   test('the saved grade stays visible on Canvas’s active (selected, not editing) cell', () => {
     const css = fs.readFileSync(path.join(__dirname, '..', 'src', 'styles', 'gradebook.css'), 'utf8');
     a.ok(!/\.slick-cell\.active\s*>\s*\.cgp-val/.test(css), 'no rule hides the overlay just because the cell is active');

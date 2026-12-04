@@ -142,14 +142,22 @@
     if (String(watch.assignmentId) !== String(payload.assignmentId) ||
         String(watch.userId) !== String(payload.userId)) return;
     var rec = payload.record;
-    // No overlay means Canvas's own store holds the grade (or our write was
-    // undone) - nothing newer than what Canvas itself shows to put in.
-    if (!rec || rec.override === null || rec.override === undefined) return;
     if (!this.adapter || typeof this.adapter.setEditorValue !== 'function') return;
     var now = String(el.value === undefined ? '' : el.value);
     var baseline = watch.shown === undefined ? watch.value : watch.shown;
     if (now !== baseline) return;            // the teacher has typed: theirs wins
-    var truth = rec.override === '\u2013' ? '' : String(rec.override);
+    var truth;
+    if (!rec || rec.override === null || rec.override === undefined) {
+      // No overlay. Usually Canvas's own store now holds the grade - nothing
+      // newer to put in. But when our write was UNDONE (it failed), the
+      // editor may still show the value that write put there; left so,
+      // Canvas would see it "changed" on close and save the failed value
+      // itself. Back to what Canvas holds, then: closing it saves nothing.
+      if (!payload.restored || watch.shown === undefined || watch.shown === watch.value) return;
+      truth = String(watch.value);
+    } else {
+      truth = rec.override === '\u2013' ? '' : String(rec.override);
+    }
     if (truth === now) return;
     this.adapter.setEditorValue(el, truth);
     try {

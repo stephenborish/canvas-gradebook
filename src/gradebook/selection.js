@@ -324,6 +324,11 @@
   };
 
   var NAV_KEYS = { Enter: 1, Tab: 1, ArrowUp: 1, ArrowDown: 1, ArrowLeft: 1, ArrowRight: 1 };
+  // The grid itself: its cells, its panes, or the focus holder SlickGrid
+  // keeps inside its container while the teacher moves with the keyboard.
+  function inGrid(el) {
+    return !!(el && el.closest && el.closest('.slick-cell, .slick-viewport, .slick-pane, .grid-canvas, [class*="slickgrid_"], #gradebook_grid'));
+  }
 
   P.start = function () {
     var self = this;
@@ -461,6 +466,11 @@
     document.addEventListener('keydown', function (e) {
       if (!self.settings.values.multiCellSelection || self.keys.size) return;
       if (!NAV_KEYS[e.key] || e.metaKey || e.ctrlKey || e.altKey) return;
+      // Only keys pressed in the grid move Canvas's active cell. An arrow or
+      // Enter typed anywhere else (Find student, a dialog, the comment box)
+      // must not make a cell Canvas merely kept active - from long ago, or
+      // after Escape - the anchor the next Cmd/Ctrl-click adds.
+      if (!inGrid(e.target)) return;
       setTimeout(function () { self.followActive(null); }, 200);
     }, true);
   };

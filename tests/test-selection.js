@@ -295,6 +295,29 @@ suite('SelectionController & multi-cell bulk comment', (test) => {
     a.eq(ctrl.size(), 2);
   });
 
+  test('arrows or Enter typed outside the grid never make a kept-active cell the anchor', async () => {
+    const CGP = loadGradebookDom();
+    const doc = domshim.install();
+    const FakeElement = domshim.FakeElement;
+    const cells = ['201', '202', '203'].map((sid) => gridCell(doc, FakeElement, sid));
+    const info = (el) => ({ el, columnType: 'assignment', assignmentId: '101', studentId: el.getAttribute('data-sid'),
+      rowIndex: Number(el.getAttribute('data-sid')) - 201, colIndex: 1 });
+    const active = cells[2];                      // Canvas kept this cell active (after Escape, say)
+    const adapter = {
+      cellInfo: (el) => el && el.classList.contains('slick-cell') ? info(el) : null,
+      activeCellInfo: () => info(active)
+    };
+    const { ctrl, handlers } = startWithListeners(CGP, doc, adapter);
+    const box = new FakeElement('input');         // Find student, a dialog...
+    doc.body.appendChild(box);
+    handlers.keydown(evt(box, { key: 'ArrowDown' }));
+    handlers.keydown(evt(box, { key: 'Enter' }));
+    await new Promise((r) => setTimeout(r, 250));
+    a.eq(ctrl.anchor, null, 'no anchor from keys typed outside the grid');
+    handlers.mousedown(evt(cells[0], { metaKey: true }));
+    a.eq(ctrl.targets().map((t) => t.userId).join(','), '201', 'only the Ctrl-clicked cell');
+  });
+
   test('Shift-click extends from where the keyboard moved the active cell', async () => {
     const CGP = loadGradebookDom();
     const doc = domshim.install();

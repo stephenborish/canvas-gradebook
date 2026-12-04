@@ -55,6 +55,7 @@ function viewer(opts) {
   const save = el('button', { text: 'Save' });
   const cancel = el('button', { text: 'Cancel' });
   const popup = el('div', { class: 'Popup' }, [box, el('div', {}, [cancel, save])]);
+  popup.style.position = 'absolute';            // DocViewer's pop-up floats over the page
   if (!(opts && opts.noPopup)) doc.body.appendChild(popup);
   const freeText = el('textarea', {});
   freeText.setRect({ left: 50, top: 600, width: 300, height: 60 });
@@ -64,6 +65,7 @@ function viewer(opts) {
     settings: { values: { docViewerTools: !(opts && opts.off) } }, document: doc, storage: null,
     send: (z) => { sent.push(z); return Promise.resolve({ ok: true, z: z === null ? 1 : z }); }
   });
+  tools.canZoom = !(opts && opts.cannotZoom);   // what start() learns from the page's answer
   [point, save, zoomIn].forEach((b) => { b.clicks = 0; b.addEventListener('click', () => { b.clicks++; }); });
   return { CGP, doc, tools, bar, zoomIn, zoomOut, point, box, save, popup, freeText, sent };
 }
@@ -125,12 +127,25 @@ suite('DocViewer: fit the page', (test) => {
     a.eq(t.bar.style.zoom, String(Math.round(1000 / 0.45) / 1000), 'the toolbar keeps its normal size');
   }));
 
-  test('DocViewer’s own + / - after a fit: back to its own zoom', () => withShim(() => {
+  test('DocViewer’s own + / - after a fit: back to its own zoom, from where the fit left it', () => withShim(() => {
     const t = viewer();
     t.tools.scan();
     t.tools.mode = 'page';
+    t.tools.z = 0.45;
+    t.sent.length = 0;
     t.tools.onClick({ target: t.zoomIn, isTrusted: true });
     a.eq(t.tools.mode, '');
+    a.ok(t.sent.indexOf(1) < 0, 'the frame is not zoomed back to 1 (its - would make the page bigger)');
+  }));
+
+  test('no Fit buttons where the page around DocViewer cannot zoom it (not SpeedGrader)', () => withShim(async () => {
+    const t = viewer({ cannotZoom: true });
+    t.tools.send = (z) => { t.sent.push(z); return Promise.resolve(null); };   // nobody answers
+    await t.tools.start();
+    a.eq(t.doc.querySelector('.cgp-dv-fit'), null, 'no buttons that would do nothing');
+    t.tools.canZoom = true;
+    t.tools.scan();
+    a.ok(t.doc.querySelector('.cgp-dv-fit'), 'shown once the page can zoom');
   }));
 });
 
@@ -143,6 +158,17 @@ suite('DocViewer: comments', (test) => {
     a.not(t.freeText.hasAttribute('data-cgp-dv-comment'), 'Free Text left alone');
     a.ok(/Enter saves/.test(t.box.getAttribute('title')));
     a.ok(/textarea\[data-cgp-dv-comment\]\{[^}]*min-height:120px/.test(t.doc.getElementById('cgp-dv-style').textContent));
+  }));
+
+  test('a reply box in the comment list (not floating) grows taller but keeps its width', () => withShim(() => {
+    const t = viewer({ noPopup: true });
+    t.popup.style.position = 'static';
+    t.doc.body.appendChild(t.popup);
+    t.tools.scan();
+    a.ok(t.box.hasAttribute('data-cgp-dv-comment'), 'Ctrl/Cmd+Enter still saves it');
+    a.not(t.popup.hasAttribute('data-cgp-dv-popup'), 'not widened');
+    const css = t.doc.getElementById('cgp-dv-style').textContent;
+    a.ok(/\[data-cgp-dv-popup\] textarea\[data-cgp-dv-comment\]\{[^}]*min-width/.test(css), 'the wider box only inside a pop-up');
   }));
 
   test('Ctrl/Cmd+Enter in a comment box presses its Save', () => withShim(() => {
