@@ -209,6 +209,91 @@ suite('DocViewer: comments', (test) => {
     a.eq(t.save.clicks, 2, 'plain Enter is a new line');
   }));
 
+  /* A pin's pop-up over the page, with DocViewer's Delete in it (or in its
+   * ⋯ menu), and the "are you sure?" box Delete opens. */
+  function pinPopup(t, opts) {
+    const del = el('button', { 'aria-label': 'Delete' });
+    del.setRect({ left: 700, top: 200, width: 24, height: 24 });
+    const pop = el('div', { class: 'PinPopup' });
+    pop.style.position = opts && opts.inList ? 'static' : 'absolute';
+    pop.setRect({ left: 500, top: 190, width: 300, height: 160 });
+    let more = null;
+    if (opts && opts.inMenu) {
+      more = el('button', { 'aria-label': 'More options' });
+      more.setRect({ left: 760, top: 200, width: 24, height: 24 });
+      pop.appendChild(more);
+      more.addEventListener('click', () => {
+        const menu = el('div', { role: 'menu' }, [del]);
+        menu.style.position = 'absolute';
+        menu.setRect({ left: 760, top: 230, width: 120, height: 60 });
+        t.doc.body.appendChild(menu);
+      });
+    } else {
+      pop.appendChild(del);
+    }
+    t.doc.body.appendChild(pop);
+    const yes = el('button', { text: 'Delete' });
+    yes.setRect({ left: 400, top: 400, width: 80, height: 30 });
+    const dialog = el('div', { role: 'alertdialog' }, [el('p', { text: 'Delete this annotation?' }), yes]);
+    dialog.setRect({ left: 300, top: 300, width: 400, height: 200 });
+    del.clicks = 0; yes.clicks = 0;
+    del.addEventListener('click', () => { del.clicks++; t.doc.body.appendChild(dialog); });
+    yes.addEventListener('click', () => { yes.clicks++; });
+    return { del, yes, pop, more };
+  }
+  const settle = () => new Promise((r) => setTimeout(r, 160));
+
+  test('Delete with a pin’s pop-up open deletes it, and answers “are you sure?”', () => withShim(async () => {
+    const t = viewer({ noPopup: true });
+    const p = pinPopup(t);
+    t.tools.scan();
+    const e = key(t.doc.body, 'Delete');
+    t.tools.onKey(e);
+    a.ok(e.defaultPrevented);
+    a.eq(p.del.clicks, 1, 'DocViewer’s own Delete');
+    await settle();
+    a.eq(p.yes.clicks, 1, 'and the confirm box’s Delete');
+  }));
+
+  test('Delete inside a ⋯ menu: the menu is opened first', () => withShim(async () => {
+    const t = viewer({ noPopup: true });
+    const p = pinPopup(t, { inMenu: true });
+    t.tools.scan();
+    t.tools.onKey(key(t.doc.body, 'Backspace'));
+    await settle();
+    a.eq(p.del.clicks, 1);
+    await settle();
+    a.eq(p.yes.clicks, 1);
+  }));
+
+  test('a trash button on the open pop-up deletes with one click', () => withShim(async () => {
+    const t = viewer({ noPopup: true });
+    const p = pinPopup(t);
+    t.tools.scan();
+    const trash = p.pop.querySelector('.cgp-dv-trash');
+    a.ok(trash, 'shown on the pop-up');
+    trash.click();
+    a.eq(p.del.clicks, 1);
+    await settle();
+    a.eq(p.yes.clicks, 1);
+  }));
+
+  test('never a Delete outside a pop-up (a list of comments), nor while typing', () => withShim(() => {
+    const t = viewer({ noPopup: true });
+    const p = pinPopup(t, { inList: true });
+    t.tools.scan();
+    const e = key(t.doc.body, 'Delete');
+    t.tools.onKey(e);
+    a.eq(p.del.clicks, 0);
+    a.not(e.defaultPrevented, 'the key is left to DocViewer');
+    a.eq(t.doc.querySelector('.cgp-dv-trash'), null, 'no trash button');
+    const t2 = viewer();
+    const p2 = pinPopup(t2);
+    t2.tools.scan();
+    t2.tools.onKey(key(t2.box, 'Backspace'));
+    a.eq(p2.del.clicks, 0, 'Backspace in a comment box is typing');
+  }));
+
   test('C picks the comment (Point) tool, but not while typing', () => withShim(() => {
     const t = viewer();
     t.tools.scan();

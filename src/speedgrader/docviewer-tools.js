@@ -26,6 +26,16 @@
  *
  *  - C picks DocViewer's Point (comment) tool, when the teacher is not typing.
  *
+ *  - Deleting an annotation without the clicks: Delete (or Backspace) with
+ *    a pin's pop-up open, a red trash button on that pop-up, and a trash
+ *    button beside a pin when it is pointed at. Each presses DocViewer's own
+ *    Delete (opening its menu first, when Delete is in one) and then the
+ *    Delete / Yes of its "are you sure?" box. Only a Delete inside a pop-up
+ *    over the page is ever pressed.
+ *
+ *  - With diagnostics on, where a new pin lands against where the page was
+ *    clicked, and the markup around it (docviewer.pinPlaced).
+ *
  * DocViewer's markup is not Canvas's and has no stable ids (see
  * annotation-color.js), so everything is found by shape and meaning: the
  * zoom buttons by their labels, the toolbar as the strip that holds them, the
@@ -51,6 +61,15 @@
   var NOT_POINT = /colou?r|palette|reply|delete|cancel|save|post|close|zoom/i;
   var SAVE = /^\s*(save|post|reply|submit|add( comment)?|done)\s*$/i;
   var CANCEL = /^\s*(cancel|close|discard|delete)\s*$/i;
+  var DELETE = /^\s*(delete|remove|trash)(\s+(this\s+)?(annotation|comment|point|pin|mark|reply))?\s*$/i;
+  var MORE = /^\s*(more|more options|more actions|options|actions|(annotation|comment) (options|actions|menu)|menu|\u2026|\.\.\.|\u22ee|\u22ef)\s*$/i;
+  var CONFIRM = /^\s*(delete|remove|yes|ok|confirm|yes,? delete( it)?)\s*$/i;
+  var PIN = /\bpoint\b|\bpin\b|\bcomment\b|\bannotation\b/i;
+  var WAIT_MS = 1500;      // for a menu or "are you sure?" box to show
+  var POLL_MS = 50;
+
+  var TRASH_SVG = '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false">' +
+    '<path fill="currentColor" d="M6 1h4a1 1 0 0 1 1 1v1h3a.75.75 0 0 1 0 1.5h-.7l-.72 9.2A1.5 1.5 0 0 1 11.08 15H4.92a1.5 1.5 0 0 1-1.5-1.3L2.7 4.5H2A.75.75 0 0 1 2 3h3V2a1 1 0 0 1 1-1Zm.5 2h3v-.5h-3V3Zm-2.3 1.5.7 9h6.2l.7-9H4.2Z"/></svg>';
 
   /* ------------------------------------------------------------ pure */
 
@@ -228,6 +247,7 @@
     var doc = this.doc;
     doc.addEventListener('keydown', function (e) { self.onKey(e); }, true);
     doc.addEventListener('click', function (e) { self.onClick(e); }, true);
+    doc.addEventListener('mouseover', function (e) { self.onHover(e); }, true);
     if (this.win.addEventListener) this.win.addEventListener('resize', function () { self.schedule(); });
     if (typeof MutationObserver !== 'undefined' && doc.body) {
       new MutationObserver(function (recs) {
@@ -268,6 +288,7 @@
     if (bar && this.canZoom) this.placeButtons(zoom);
     else if (this.group && this.group.parentElement) this.group.parentElement.removeChild(this.group);
     this.tidyCommentBoxes();
+    this.addTrashButtons();
     this.counterZoom(bar);
     if (this.mode && this.canZoom) this.fit();
   };
@@ -497,6 +518,19 @@
       }
       return;
     }
+    // Delete / Backspace: the open or selected annotation goes, with no
+    // "are you sure?" to click through.
+    if ((e.key === 'Delete' || e.key === 'Backspace') && !e.ctrlKey && !e.metaKey && !e.altKey &&
+        !isTyping(t) && !isTyping(this.doc.activeElement)) {
+      var open = this.openAnnotation();
+      if (open) {
+        e.preventDefault();
+        e.stopPropagation();
+        this.deleteAnnotation(open);
+        if (CGP.diag) CGP.diag.bump('docviewer.deleteByKey');
+      }
+      return;
+    }
     // C: the Point (comment) tool.
     if ((e.key === 'c' || e.key === 'C') && !e.ctrlKey && !e.metaKey && !e.altKey && !isTyping(t) && !isTyping(this.doc.activeElement)) {
       var tool = this.pointTool();
@@ -519,8 +553,201 @@
     return hit;
   };
 
+  /* ------------------------------------------------------------ deleting */
+
+  /* DocViewer's own controls outside its toolbar: the ones a pin's pop-up
+   * (or a selected mark's) shows. */
+  P.controls = function (root, re) {
+    var bar = this.bar;
+    return Array.prototype.slice.call((root || this.doc).querySelectorAll('button, [role="button"], [role="menuitem"]'))
+      .filter(function (b) {
+        if (isOurs(b) || (bar && bar.contains(b)) || !visible(b)) return false;
+        return re.test(labelOf(b));
+      });
+  };
+
+  /* The box laid over the page around a control: the pop-up it is in. */
+  P.popupOf = function (el) {
+    var win = this.win;
+    var gcs = win.getComputedStyle;
+    for (var i = 0; el && i < 8 && el !== this.doc.body && el.nodeType === 1; i++, el = el.parentElement) {
+      var r = el.getBoundingClientRect();
+      if (r.width > 900 || r.height > 700) return null;
+      var pos = '';
+      try { pos = typeof gcs === 'function' ? gcs.call(win, el).position : ''; } catch (e) { pos = ''; }
+      if ((pos === 'absolute' || pos === 'fixed') && !holdsPage(el, this.bar)) return el;
+    }
+    return null;
+  };
+
+  /** The annotation open now: {box, del, more} - its pop-up, and the Delete
+   * button in it or the menu button that holds Delete. null when none. */
+  P.openAnnotation = function () {
+    // Only inside a pop-up over the page: never a Delete in a list of
+    // comments elsewhere, which would delete some other annotation.
+    var inPopup = this.popupOf.bind(this);
+    var del = this.controls(null, DELETE).filter(inPopup)[0] || null;
+    var more = del ? null : (this.controls(null, MORE).filter(inPopup)[0] || null);
+    if (!del && !more) return null;
+    return { box: this.popupOf(del || more), del: del, more: more };
+  };
+
+  /* Waits (up to WAIT_MS) for find() to return something; then do(it). */
+  P.when = function (find, done) {
+    var self = this;
+    var waited = 0;
+    (function look() {
+      var hit = find.call(self);
+      if (hit) { done.call(self, hit); return; }
+      if ((waited += POLL_MS) > WAIT_MS) return;
+      setTimeout(look, POLL_MS);
+    })();
+  };
+
+  /* Presses DocViewer's own Delete (opening its menu first if Delete is in
+   * one), then the Delete / Yes of the "are you sure?" box, if one shows. */
+  P.deleteAnnotation = function (open) {
+    var self = this;
+    var press = function (del) {
+      del.click();
+      self.when(function () {
+        var dialogs = Array.prototype.slice.call(self.doc.querySelectorAll('[role="dialog"], [role="alertdialog"], dialog'));
+        for (var i = 0; i < dialogs.length; i++) {
+          if (!visible(dialogs[i]) || isOurs(dialogs[i]) || dialogs[i].contains(del)) continue;
+          var yes = self.controls(dialogs[i], CONFIRM)[0];
+          if (yes) return yes;
+        }
+        return null;
+      }, function (yes) { yes.click(); });
+    };
+    if (open.del) { press(open.del); return; }
+    if (!open.more) return;
+    open.more.click();
+    this.when(function () { return self.controls(null, DELETE).filter(self.popupOf.bind(self))[0] || null; }, press);
+  };
+
+  /* A trash button on each open pop-up that has a way to delete: one click. */
+  P.addTrashButtons = function () {
+    var self = this;
+    var open = this.openAnnotation();
+    var box = open && open.box;
+    Array.prototype.forEach.call(this.doc.querySelectorAll('.cgp-dv-trash--popup'), function (b) {
+      if (!box || b.parentElement !== box) b.parentElement.removeChild(b);
+    });
+    if (!box || box.querySelector(':scope > .cgp-dv-trash--popup')) return;
+    var b = this.trashButton('cgp-dv-trash--popup');
+    b.addEventListener('click', function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      var now = self.openAnnotation();
+      if (now) self.deleteAnnotation(now);
+      if (CGP.diag) CGP.diag.bump('docviewer.deleteByTrash');
+    });
+    box.appendChild(b);
+  };
+
+  P.trashButton = function (cls) {
+    var b = this.doc.createElement('button');
+    b.type = 'button';
+    b.className = 'cgp-dv-trash ' + cls;
+    b.setAttribute('data-cgp-dv', '');
+    b.setAttribute('aria-label', 'Delete this annotation');
+    b.title = 'Delete this annotation (or select it and press Delete)';
+    b.innerHTML = TRASH_SVG;
+    return b;
+  };
+
+  /* A pin on the page (DocViewer's point annotation, named by its label):
+   * pointing at it shows a trash button beside it. Pressing that opens the
+   * pin, as a click on it would, and deletes it. */
+  P.pinOf = function (el) {
+    var bar = this.bar;
+    for (var i = 0; el && i < 4 && el.nodeType === 1 && el !== this.doc.body; i++, el = el.parentElement) {
+      if (isOurs(el) || (bar && bar.contains(el))) return null;
+      if (!el.getAttribute('aria-label') && !el.getAttribute('title')) continue;
+      var l = labelOf(el);
+      var r = el.getBoundingClientRect();
+      if (r.width > 0 && r.width <= 64 && r.height <= 64 && PIN.test(l) && !NOT_POINT.test(l)) return el;
+    }
+    return null;
+  };
+
+  P.onHover = function (e) {
+    if (!this.enabled() || !e || !e.target) return;
+    if (isOurs(e.target)) return;
+    var pin = this.pinOf(e.target);
+    var b = this.hoverTrash;
+    if (!pin) return;
+    var self = this;
+    if (!b) {
+      b = this.hoverTrash = this.trashButton('cgp-dv-trash--hover');
+      b.addEventListener('click', function (ev) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        var target = b.cgpPin;
+        b.style.display = 'none';
+        if (!target || !target.isConnected) return;
+        var open = self.openAnnotation();
+        if (open) { self.deleteAnnotation(open); return; }
+        target.dispatchEvent(new self.win.MouseEvent('click', { bubbles: true, cancelable: true, view: self.win }));
+        self.when(self.openAnnotation, self.deleteAnnotation);
+        if (CGP.diag) CGP.diag.bump('docviewer.deleteByHover');
+      });
+      this.doc.body.appendChild(b);
+    }
+    var r = pin.getBoundingClientRect();
+    var sx = this.win.scrollX || 0, sy = this.win.scrollY || 0;
+    b.cgpPin = pin;
+    b.style.display = '';
+    b.style.left = Math.round(r.right + sx + 2) + 'px';
+    b.style.top = Math.round(r.top + sy - 2) + 'px';
+    clearTimeout(this.hoverTimer);
+    var hide = function () { b.style.display = 'none'; };
+    this.hoverTimer = setTimeout(hide, 2500);
+  };
+
+  /* With diagnostics on: where a new pin landed against where the page was
+   * clicked, and the markup around it - what is needed to make pins land
+   * where they are put. No text from the document is recorded. */
+  P.notePinPlacement = function (e) {
+    if (!CGP.diag || !CGP.diag.enabled) return;
+    var tool = this.pointTool();
+    if (!tool || !/true/.test(String(tool.getAttribute('aria-pressed') || tool.getAttribute('aria-checked') || tool.getAttribute('aria-selected')))) return;
+    if (!e.target || isOurs(e.target) || (this.bar && this.bar.contains(e.target))) return;
+    var self = this;
+    var x = e.clientX, y = e.clientY;
+    setTimeout(function () {
+      var near = null, best = Infinity;
+      Array.prototype.forEach.call(self.doc.querySelectorAll('[aria-label], [title]'), function (el) {
+        var p = self.pinOf(el);
+        if (!p) return;
+        var r = p.getBoundingClientRect();
+        var d = Math.hypot(r.left + r.width / 2 - x, r.top + r.height / 2 - y);
+        if (d < best) { best = d; near = p; }
+      });
+      var shape = function (el) {
+        var out = [];
+        for (var i = 0; el && i < 6 && el.nodeType === 1; i++, el = el.parentElement) {
+          var cs = null;
+          try { cs = self.win.getComputedStyle(el); } catch (er) { cs = null; }
+          out.push([el.tagName.toLowerCase(), String(el.getAttribute('class') || '').slice(0, 60),
+            el.getAttribute('role') || '', (el.getAttribute('aria-label') || '').slice(0, 40),
+            cs ? cs.position + ' ' + cs.transform + ' zoom ' + cs.zoom : ''].join(' | '));
+        }
+        return out;
+      };
+      var r = near && near.getBoundingClientRect();
+      CGP.diag.log('docviewer.pinPlaced', {
+        click: [Math.round(x), Math.round(y)], frameZoom: self.z, dpr: self.win.devicePixelRatio,
+        pin: r ? [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)] : null,
+        markup: near ? shape(near) : shape(e.target)
+      });
+    }, 800);
+  };
+
   /* DocViewer's own + / -: its zoom again, from where the fit left it. */
   P.onClick = function (e) {
+    if (e && e.isTrusted !== false && this.enabled()) this.notePinPlacement(e);
     if (!this.mode || !e || e.isTrusted === false) return;
     var b = e.target && e.target.closest && e.target.closest('button, [role="button"]');
     if (!b || isOurs(b)) return;
@@ -543,6 +770,13 @@
       '.cgp-dv-fit button.cgp-dv-fit__btn:focus-visible{outline:2px solid #fff!important;outline-offset:2px}',
       '.cgp-dv-fit button.cgp-dv-fit__btn[aria-pressed="true"]{background:#fff!important;color:#2d3b45!important;border-color:#fff!important}',
       '[data-cgp-dv-popup]{min-width:min(380px,90vw)!important;max-width:none!important}',
+      'button.cgp-dv-trash{all:unset;box-sizing:border-box!important;display:inline-flex;align-items:center;justify-content:center;',
+      'width:28px!important;height:28px!important;border-radius:50%!important;background:#c0392b!important;color:#fff!important;',
+      'cursor:pointer!important;box-shadow:0 2px 6px rgba(0,0,0,.3)!important;z-index:2147483000!important}',
+      'button.cgp-dv-trash:hover{background:#a5281b!important}',
+      'button.cgp-dv-trash:focus-visible{outline:2px solid #fff!important;outline-offset:1px}',
+      'button.cgp-dv-trash--popup{position:absolute!important;top:-12px!important;right:-12px!important}',
+      'button.cgp-dv-trash--hover{position:absolute!important}',
       'textarea[data-cgp-dv-comment]{box-sizing:border-box!important;min-height:120px!important;font-size:14.5px!important;',
       'line-height:1.45!important;padding:8px 10px!important;resize:vertical!important}',
       '[data-cgp-dv-popup] textarea[data-cgp-dv-comment]{width:100%!important;min-width:min(340px,86vw)!important;resize:both!important}'
