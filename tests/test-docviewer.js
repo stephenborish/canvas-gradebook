@@ -127,6 +127,31 @@ suite('DocViewer: fit the page', (test) => {
     a.eq(t.bar.style.zoom, String(Math.round(1000 / 0.45) / 1000), 'the toolbar keeps its normal size');
   }));
 
+  test('a toolbar inside a fixed-height header: the header is zoomed back, so the toolbar is not cut off', () => withShim(async () => {
+    const t = viewer();
+    // DocViewer: <header 56px><toolbar/></header>, and the document beside it.
+    const header = el('div', { class: 'Header' });
+    header.setRect({ left: 0, top: 0, width: 1100, height: 56 });
+    t.doc.body.insertBefore(header, t.bar);
+    header.appendChild(t.bar);
+    const pageImg = el('canvas', {});
+    pageImg.setRect({ left: 100, top: 80, width: 800, height: 1000 });
+    const viewerBox = el('div', { class: 'Viewer' }, [pageImg]);
+    viewerBox.setRect({ left: 0, top: 56, width: 1100, height: 900 });
+    t.doc.body.appendChild(viewerBox);
+    t.tools.storage = { get: async () => ({ [t.CGP.docViewer.MODE_KEY]: 'page' }), set: async () => {} };
+    t.tools.send = (z) => { t.sent.push(z); return Promise.resolve({ ok: true, z: z === null ? 0.5 : z }); };
+    t.tools.fit = () => {};   // hold the zoom at 0.5 for this check
+    await t.tools.start();
+    a.eq(header.style.zoom, '2', 'the header strip grows with the toolbar');
+    a.eq(t.bar.style.zoom || '', '', 'the toolbar itself is not zoomed twice');
+    a.eq(viewerBox.style.zoom || '', '', 'the document is not');
+    t.tools.choose('');
+    for (let i = 0; i < 5; i++) await Promise.resolve();
+    a.eq(t.tools.z, 1);
+    a.eq(header.style.zoom || '', '', 'back to normal at zoom 1');
+  }));
+
   test('DocViewer’s own + / - after a fit: back to its own zoom, from where the fit left it', () => withShim(() => {
     const t = viewer();
     t.tools.scan();

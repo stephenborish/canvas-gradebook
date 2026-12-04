@@ -43,6 +43,7 @@
   var PAD = 24;            // visual px left around a fitted page
   var MIN_PAGE = 150;      // smaller images are not pages
   var SCAN_MS = 150;
+  var HEADER_SLACK = 16;    // px a toolbar's header may add around it
 
   var ZOOM_OUT = /zoom\s*out/i;
   var ZOOM_IN = /zoom\s*in/i;
@@ -137,6 +138,15 @@
       out.push({ width: Math.max(b.width, r.width), height: Math.max(b.height, r.height) });
     });
     return out;
+  }
+
+  /* Whether box holds one of the document's pages (outside the toolbar). */
+  function holdsPage(box, bar) {
+    return Array.prototype.some.call(box.querySelectorAll('canvas, img, svg'), function (el) {
+      if (isOurs(el) || (bar && bar.contains(el))) return false;
+      var r = el.getBoundingClientRect();
+      return r.width >= MIN_PAGE && r.height >= MIN_PAGE;
+    });
   }
 
   /** The largest page: what has to fit. */
@@ -364,17 +374,26 @@
    * is zoomed back (it sits at the top, in its own row); a comment box is
    * scaled back from its corner instead (CSS `scale`, which leaves where
    * DocViewer put it alone - a zoom would move it away from its pin too),
-   * from the right-hand corner when it would otherwise run off the viewer. */
+   * from the right-hand corner when it would otherwise run off the viewer.
+   *
+   * What is zoomed back is the outermost box that is only the toolbar's
+   * strip (headerOf): DocViewer holds its toolbar in a header of a fixed
+   * height, and zooming the toolbar alone left it taller than that header -
+   * cut off to a thin sliver with the document drawn over the rest. */
   P.counterZoom = function (bar) {
     var undo = this.z >= 0.999 ? '' : String(Math.round(1000 / this.z) / 1000);
-    var before = bar ? bar.getBoundingClientRect().height / (Number(bar.style.zoom) || 1) : 0;
-    if (bar && bar.style.zoom !== undo) bar.style.zoom = undo;
-    if (bar) { if (undo) bar.setAttribute('data-cgp-dv-zoomed', ''); else bar.removeAttribute('data-cgp-dv-zoomed'); }
-    if (!undo) {
-      Array.prototype.forEach.call(this.doc.querySelectorAll('[data-cgp-dv-zoomed]'), function (el) {
-        el.style.zoom = '';
-        el.removeAttribute('data-cgp-dv-zoomed');
-      });
+    var head = bar ? this.headerOf(bar) : null;
+    // Anything zoomed back before that is not this header (an earlier
+    // file's toolbar, or the toolbar itself before its header was known).
+    Array.prototype.forEach.call(this.doc.querySelectorAll('[data-cgp-dv-zoomed]'), function (el) {
+      if (undo && el === head) return;
+      el.style.zoom = '';
+      el.removeAttribute('data-cgp-dv-zoomed');
+    });
+    var before = head ? head.getBoundingClientRect().height / (Number(head.style.zoom) || 1) : 0;
+    if (head && undo) {
+      if (head.style.zoom !== undo) head.style.zoom = undo;
+      head.setAttribute('data-cgp-dv-zoomed', '');
     }
     var vw = this.win.innerWidth;
     Array.prototype.forEach.call(this.doc.querySelectorAll('[data-cgp-dv-popup]'), function (el) {
@@ -384,7 +403,30 @@
       var r = el.getBoundingClientRect();
       if (r.right > vw - 4 && r.left - (r.width - r.width / Number(undo)) >= 4) el.style.transformOrigin = 'top right';
     });
-    this.makeRoom(bar, before);
+    this.makeRoom(head, before);
+  };
+
+  /** The outermost box around the toolbar that is no taller than the
+   * toolbar itself (give or take a few px of padding): the header strip it
+   * sits in. Measured unzoomed: a header already zoomed back is kept while
+   * it still holds the toolbar. */
+  P.headerOf = function (bar) {
+    var doc = this.doc;
+    var held = doc.querySelector('[data-cgp-dv-zoomed]');
+    if (held && held !== bar && held.contains(bar)) return held;
+    var zoomOf = function (el) { return Number(el.style.zoom) || 1; };
+    var h = bar.getBoundingClientRect().height / zoomOf(bar);
+    if (!(h > 0)) return bar;
+    var best = bar;
+    for (var el = bar.parentElement; el && el !== doc.body && el !== doc.documentElement; el = el.parentElement) {
+      var r = el.getBoundingClientRect();
+      if (!(r.height > 0) || r.height > h + HEADER_SLACK) break;
+      // A box sized like the toolbar that also holds the document (which
+      // DocViewer may lay over the page): zooming it would undo the fit.
+      if (holdsPage(el, bar)) break;
+      best = el;
+    }
+    return best;
   };
 
   /* The toolbar, back at its normal size, is taller in the zoomed frame's
