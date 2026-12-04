@@ -8,7 +8,8 @@
  *    student" (gradebook/student-search.js), in the page itself. Shown only
  *    to someone who teaches at least one course.
  *
- *  - Classes in the order they meet (dashboardClassOrder): with a class
+ *  - Classes in the order they meet (dashboardClassOrder, off until the
+ *    teacher turns it on in the Class Schedule tab): with a class
  *    calendar connected (options page, Class Schedule), the course cards are
  *    put in the order the day's classes meet - first class first - and each
  *    card the calendar names shows when it meets. The order is worked out by

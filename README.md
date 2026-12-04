@@ -389,8 +389,9 @@ write those to the device; open the search in a new tab and it reads them again.
 
 ### The Dashboard: find a student, and your classes in the order they meet
 
-Canvas's Dashboard (its home page) gets two additions, each with its own switch under **Course &
-Domains** and **Class Schedule**:
+Canvas's Dashboard (its home page) gets two additions, each with its own switch: *Find a student*
+under **Course & Domains** (on by default) and *Order my Dashboard cards by when each class meets*
+under **Class Schedule** (off until the teacher turns it on):
 
 - **Find a student** — a search box in the *Dashboard* heading's row, on the title's line beside
   Canvas's options (⋮) button. It is the same search as

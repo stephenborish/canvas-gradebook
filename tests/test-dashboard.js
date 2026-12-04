@@ -182,7 +182,7 @@ function withPage(fn, pageOpts) {
     storage: { local: { get: () => Promise.resolve({}), set: () => Promise.resolve() }, onChanged: { addListener() {} } }
   };
   const page = dashboardPage(doc, F, pageOpts);
-  const values = Object.assign({}, CGP.DEFAULTS, { courseCalendarUrl: '' });
+  const values = Object.assign({}, CGP.DEFAULTS, { courseCalendarUrl: '', dashboardClassOrder: true });
   const ctrl = new CGP.DashboardController({ settings: { values }, api: null, now: () => at('2026-11-30') });
   ctrl.courses = [{ id: '1', name: 'Chemistry 2', course_code: 'CHEM-2' }];
   ctrl.calendarLoaded = true;
@@ -322,6 +322,15 @@ suite('dashboard: the page', (test) => {
     a.eq(CGP.sanitizeSettings({ dashboardPins: many }).dashboardPins.length, 60);
   });
 
+  test('by default (the setting never turned on) a connected calendar changes nothing', () => withPage(({ CGP, page, ctrl, values }) => {
+    values.dashboardClassOrder = CGP.DEFAULTS.dashboardClassOrder;
+    values.courseCalendarUrl = URL;
+    ctrl.calendar = calendarRecord(CGP);
+    ctrl.apply();
+    a.deep(orders(page), ['', '', '', '']);
+    a.eq(timeTag(page.cards['2']), null, 'no times either');
+  }));
+
   test('disconnecting the calendar (or turning the setting off) puts Canvas’s order back', () => withPage(({ CGP, page, ctrl, values }) => {
     values.courseCalendarUrl = URL;
     ctrl.calendar = calendarRecord(CGP);
@@ -433,12 +442,16 @@ suite('dashboard: wiring', (test) => {
     }));
   });
 
-  test('both settings exist, default on, and have a switch on the options page', () => {
+  test('both settings have a switch on the options page; the search is on and the class order off by default', () => {
     const CGP = load();
     const html = fs.readFileSync(path.join(ROOT, 'src/options/options.html'), 'utf8');
+    a.eq(CGP.DEFAULTS.dashboardStudentSearch, true);
+    a.eq(CGP.DEFAULTS.dashboardClassOrder, false);
     ['dashboardStudentSearch', 'dashboardClassOrder'].forEach((k) => {
-      a.eq(CGP.DEFAULTS[k], true, k);
       a.ok(new RegExp('id="' + k + '" type="checkbox"').test(html), k + ' switch');
     });
+    // On the Class Schedule tab, beside the calendar it uses.
+    const panel = html.slice(html.indexOf('<h1>Class Schedule</h1>'));
+    a.ok(panel.indexOf('id="dashboardClassOrder"') > 0 && panel.indexOf('id="dashboardClassOrder"') < panel.indexOf('class="schedule-connect"'));
   });
 });

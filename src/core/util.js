@@ -185,10 +185,11 @@
     studentSearch: true,
     // Canvas's dashboard (dashboard/dashboard.js): a Find a student box at
     // the top, and - with a class calendar connected (courseCalendarUrl) -
-    // the course cards in the order the day's classes meet. Without a
-    // calendar the cards are left exactly as Canvas draws them.
+    // the course cards in the order the day's classes meet (off until the
+    // teacher turns it on: Class Schedule tab). Without a calendar the cards
+    // are left exactly as Canvas draws them.
     dashboardStudentSearch: true,
-    dashboardClassOrder: true,
+    dashboardClassOrder: false,
     // Cards that keep their place whatever the calendar says (a study hall,
     // a homework block): [{origin, courseId, at: 'first'|'last', name}],
     // set from the card's own clock/lock button on the dashboard.
