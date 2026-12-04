@@ -387,6 +387,28 @@ teacher who doesn't use it never pays for it — a handful of courses at a time,
 memory for that page only**. They are lists of real students' names, and this extension does not
 write those to the device; open the search in a new tab and it reads them again.
 
+### The Dashboard: find a student, and your classes in the order they meet
+
+Canvas's Dashboard (its home page) gets two additions, each with its own switch under **Course &
+Domains** and **Class Schedule**:
+
+- **Find a student** — a search box right under the *Dashboard* heading. It is the same search as
+  the breadcrumb's *Find student*: type a name, and every class that student is in is listed; pick
+  one and that class's gradebook opens on their row. Rosters are read only once you click into the
+  box, and are never saved. Shown only to someone who teaches a course.
+- **Classes in the order they meet** — with a class calendar connected (see *Class schedule*
+  below), the course cards are put in the order today's classes meet: your first class is the first
+  card, then the next, and each card shows its start time. On a day with no classes (a weekend), the
+  next school day's order is used. A course that doesn't meet that day (an A/B rotation) follows,
+  in the order it next meets; a course the calendar never names keeps Canvas's own order, at the
+  end. The order changes on its own as the day changes.
+
+With **no calendar connected, the cards are left exactly as Canvas shows them.** The new order is
+for display only: Canvas's own saved card order (the one dragging a card changes) is never
+touched, so switching this off or disconnecting the calendar puts Canvas's order straight back.
+Cards are matched to calendar events by name the same way the class schedule panel does ("AP Bio
+P1" is "AP Biology - P1"; section numbers must agree). A card nickname counts too.
+
 ### Compact, readable layout
 
 Assignment columns are narrowed to ~110px with two-line wrapped, centered titles and centered

@@ -1,0 +1,128 @@
+/* Gradebook+ - the Canvas dashboard (dashboard/dashboard.js).
+ *
+ * Self-contained on purpose: the dashboard does not load gradebook.css,
+ * and every rule here is scoped to html.cgp-dash plus one of this
+ * extension's own classes, so a dashboard with these features off looks
+ * exactly as Canvas draws it. */
+
+html.cgp-dash {
+  --cgp-ink: #2d3b45;
+  --cgp-muted: #6b7780;
+  --cgp-line: #c7cdd1;
+  --cgp-brand: #0374b5;
+  --cgp-brand-wash: #eef6fb;
+  --cgp-surface: #fff;
+  --cgp-shadow: 0 4px 16px rgba(19, 33, 44, 0.16), 0 1px 3px rgba(19, 33, 44, 0.08);
+  --cgp-radius: 8px;
+}
+
+/* ------------------------------------------------------- find a student */
+
+html.cgp-dash .cgp-dash-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 560px;
+  margin: 4px 0 20px;
+}
+html.cgp-dash .cgp-dash-search__glyph {
+  position: absolute;
+  left: 12px;
+  width: 16px;
+  height: 16px;
+  color: var(--cgp-muted);
+  pointer-events: none;
+}
+html.cgp-dash .cgp-dash-search__input {
+  box-sizing: border-box;
+  width: 100%;
+  height: 40px;
+  margin: 0;
+  padding: 0 12px 0 36px;
+  font: inherit;
+  font-size: 15px;
+  color: var(--cgp-ink);
+  background: var(--cgp-surface);
+  border: 1px solid var(--cgp-line);
+  border-radius: 6px;
+  box-shadow: none;
+  transition: border-color 100ms ease, box-shadow 100ms ease;
+}
+html.cgp-dash .cgp-dash-search__input::placeholder { color: var(--cgp-muted); }
+html.cgp-dash .cgp-dash-search__input:focus {
+  outline: none;
+  border-color: var(--cgp-brand);
+  box-shadow: 0 0 0 3px rgba(3, 116, 181, 0.18);
+}
+
+/* The results: the same menu the breadcrumb's Find student opens. */
+html.cgp-dash .cgp-course-menu {
+  position: fixed;
+  z-index: 100001;
+  display: none;
+  box-sizing: border-box;
+  padding: 6px;
+  background: var(--cgp-surface);
+  border: 1px solid var(--cgp-line);
+  border-radius: var(--cgp-radius);
+  box-shadow: var(--cgp-shadow);
+  font-size: 13px;
+  color: var(--cgp-ink);
+}
+html.cgp-dash .cgp-course-menu--on { display: block; }
+html.cgp-dash .cgp-course-menu__list { max-height: 360px; overflow: auto; }
+html.cgp-dash .cgp-course-menu__item {
+  display: flex;
+  flex-direction: column;
+  padding: 6px 8px;
+  border-radius: 5px;
+  cursor: pointer;
+}
+html.cgp-dash .cgp-course-menu__item.is-active,
+html.cgp-dash .cgp-course-menu__item:hover { background: var(--cgp-brand-wash); }
+html.cgp-dash .cgp-course-menu__name { font-weight: 600; }
+html.cgp-dash .cgp-course-menu__term {
+  color: var(--cgp-muted);
+  font-size: 11.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+html.cgp-dash .cgp-course-menu__empty { padding: 8px 7px; color: var(--cgp-muted); }
+
+/* ------------------------------------------- classes in the order they meet */
+
+/* Only when Canvas's card box is not already a flex or grid container,
+ * which `order` needs. */
+html.cgp-dash .cgp-dash-reflow {
+  display: flex !important;
+  flex-wrap: wrap;
+}
+
+html.cgp-dash .cgp-dash-anchor { position: relative; }
+
+/* When the card's class meets, on the card's picture (top left; Canvas's
+ * own menu button is top right). */
+html.cgp-dash .cgp-dash-time {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 2;
+  padding: 2px 8px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 18px;
+  white-space: nowrap;
+  color: #1a232b;
+  background: rgba(255, 255, 255, 0.94);
+  border-radius: 999px;
+  box-shadow: 0 1px 2px rgba(19, 33, 44, 0.25);
+  pointer-events: auto;
+}
+/* A class that meets on a later day, not today. */
+html.cgp-dash .cgp-dash-time--later {
+  font-weight: 600;
+  color: #4a5862;
+}

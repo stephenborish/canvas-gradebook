@@ -183,6 +183,12 @@
     // extras
     courseSwitcher: true,
     studentSearch: true,
+    // Canvas's dashboard (dashboard/dashboard.js): a Find a student box at
+    // the top, and - with a class calendar connected (courseCalendarUrl) -
+    // the course cards in the order the day's classes meet. Without a
+    // calendar the cards are left exactly as Canvas draws them.
+    dashboardStudentSearch: true,
+    dashboardClassOrder: true,
     // Clicking a student's name opens their overview (missing and late work,
     // averages, trend, Canvas activity) instead of Canvas's context card.
     studentInsights: true,

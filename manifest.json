@@ -155,6 +155,26 @@
     },
     {
       "matches": [
+        "*://*.instructure.com/",
+        "*://*.instructure.com/?*"
+      ],
+      "js": [
+        "src/core/util.js",
+        "src/core/canvas-api.js",
+        "src/core/course-calendar.js",
+        "src/core/ui.js",
+        "src/gradebook/course-switcher.js",
+        "src/gradebook/student-search.js",
+        "src/dashboard/class-order.js",
+        "src/dashboard/dashboard.js"
+      ],
+      "css": [
+        "src/styles/dashboard.css"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
         "*://*.instructure.com/courses/*"
       ],
       "js": [

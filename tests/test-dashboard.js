@@ -1,0 +1,286 @@
+/* The Canvas dashboard: course cards in the order the day's classes meet
+ * (dashboard/class-order.js, dashboard/dashboard.js), left exactly as Canvas
+ * drew them with no calendar connected, and the Find a student box at the
+ * top (student-search.js mountInline). */
+'use strict';
+
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+const { suite, assert: a } = require('./harness');
+const { loadGradebookDom, domshim } = require('./domharness');
+const { pageScripts } = require('./page-scripts');
+
+const ROOT = path.resolve(__dirname, '..');
+const NY = 'America/New_York';
+
+let loaded = false;
+function load() {
+  const CGP = loadGradebookDom();
+  if (!loaded) {
+    loaded = true;
+    globalThis.__cgpNoBoot = true;
+    ['src/dashboard/class-order.js', 'src/dashboard/dashboard.js'].forEach((rel) => {
+      vm.runInThisContext(fs.readFileSync(path.join(ROOT, rel), 'utf8'), { filename: rel });
+    });
+  }
+  return CGP;
+}
+
+/* 10:00 in New York on a day (EST, UTC-5, in Nov/Dec). */
+function at(date, hh) {
+  const [y, m, d] = date.split('-').map(Number);
+  return Date.UTC(y, m - 1, d, (hh || 10) + 5, 0);
+}
+
+// Monday 2026-11-30 and Tuesday 2026-12-01, as the service worker stores them.
+const OCC = [
+  { d: '2026-11-30', s: '12:30', e: '13:20', z: NY, t: 'Chem 2' },
+  { d: '2026-11-30', s: '08:05', e: '08:50', z: NY, t: 'AP Bio P1' },
+  { d: '2026-11-30', s: '11:30', e: '12:00', z: NY, t: 'Lunch duty' },
+  { d: '2026-11-30', s: '09:10', e: '09:55', z: NY, t: 'Physics' },
+  { d: '2026-11-30', t: 'A Day', a: 1 },
+  { d: '2026-12-01', s: '08:00', e: '08:45', z: NY, t: 'Spanish 3' },
+  { d: '2026-12-01', s: '08:05', e: '08:50', z: NY, t: 'AP Bio P1' },
+  // The next Monday, for a weekend
+  { d: '2026-12-07', s: '13:00', e: '13:45', z: NY, t: 'Chem 2' },
+  { d: '2026-12-07', s: '07:50', e: '08:40', z: NY, t: 'Physics' }
+];
+
+// In Canvas's own card order.
+const COURSES = [
+  { id: '1', names: ['Chemistry 2', 'CHEM-2'] },
+  { id: '2', names: ['AP Biology - P1 (2026-27)'] },
+  { id: '3', names: ['Physics'] },
+  { id: '4', names: ['Faculty Advisory'] },
+  { id: '5', names: ['Spanish 3'] }
+];
+
+suite('dashboard: the order the day’s classes meet', (test) => {
+  test('the first class of the day is first; a course meeting later in the week follows; unnamed keep Canvas order', () => {
+    const CGP = load();
+    const p = CGP.classOrder.plan(OCC, COURSES, { tz: NY, now: at('2026-11-30') });
+    a.eq(p.day, '2026-11-30');
+    a.deep(p.order, ['2', '3', '1', '5', '4'], 'Bio 8:05, Physics 9:10, Chem 12:30, then Spanish (Tue), then Advisory (never)');
+    a.eq(p.slots['2'].start, '08:05');
+    a.eq(p.slots['5'].offset, 1, 'Spanish next meets the day after');
+    a.ok(!p.slots['4'], 'a course the calendar never names has no time');
+  });
+
+  test('a day with no classes (the weekend) uses the next day that has some', () => {
+    const CGP = load();
+    const p = CGP.classOrder.plan(OCC, COURSES, { tz: NY, now: at('2026-12-05') });
+    a.eq(p.day, '2026-12-07');
+    a.eq(p.today, '2026-12-05');
+    a.deep(p.order.slice(0, 2), ['3', '1'], 'Monday: Physics 7:50, then Chem 1:00');
+  });
+
+  test('section numbers must agree: "AP Bio P3" is not "AP Biology - P1"', () => {
+    const CGP = load();
+    const occ = [{ d: '2026-11-30', s: '08:05', e: '08:50', z: NY, t: 'AP Bio P3' }];
+    const p = CGP.classOrder.plan(occ, COURSES, { tz: NY, now: at('2026-11-30') });
+    a.ok(!p.slots['2']);
+    a.deep(p.order, ['1', '2', '3', '4', '5'], 'nothing matched: Canvas order, unchanged');
+  });
+
+  test('a meeting that names two courses equally well gives both its time', () => {
+    const CGP = load();
+    const occ = [{ d: '2026-11-30', s: '10:00', e: '10:45', z: NY, t: 'Physics' }];
+    const two = [{ id: 'a', names: ['Algebra'] }, { id: 'b', names: ['Physics'] }, { id: 'c', names: ['Physics'] }];
+    const p = CGP.classOrder.plan(occ, two, { tz: NY, now: at('2026-11-30') });
+    a.deep(p.order, ['b', 'c', 'a']);
+  });
+
+  test('no meetings at all: Canvas order, no times', () => {
+    const CGP = load();
+    const p = CGP.classOrder.plan([], COURSES, { tz: NY, now: at('2026-11-30') });
+    a.deep(p.order, ['1', '2', '3', '4', '5']);
+    a.deep(Object.keys(p.slots), []);
+  });
+});
+
+/* ------------------------------------------------------------- the page */
+
+function dashboardPage(doc, F) {
+  const dash = new F('div'); dash.setAttribute('id', 'dashboard');
+  doc.body.appendChild(dash);
+  const header = new F('div'); header.classList.add('ic-Dashboard-header');
+  dash.appendChild(header);
+  const box = new F('div'); box.classList.add('ic-DashboardCard__box');
+  dash.appendChild(box);
+  const cards = {};
+  [['1', 'Chemistry 2', 'CHEM-2'], ['2', 'AP Biology - P1 (2026-27)', 'BIO'], ['3', 'Physics', 'PHYS'],
+    ['4', 'Faculty Advisory', 'ADV']].forEach(([id, name, code]) => {
+    const card = new F('div'); card.classList.add('ic-DashboardCard');
+    const link = new F('a'); link.classList.add('ic-DashboardCard__link'); link.setAttribute('href', '/courses/' + id);
+    const head = new F('div'); head.classList.add('ic-DashboardCard__header');
+    const title = new F('h3'); title.classList.add('ic-DashboardCard__header-title'); title.textContent = name;
+    const sub = new F('div'); sub.classList.add('ic-DashboardCard__header-subtitle'); sub.textContent = code;
+    head.appendChild(title); head.appendChild(sub);
+    card.appendChild(head); card.appendChild(link);
+    box.appendChild(card);
+    cards[id] = card;
+  });
+  return { dash, header, box, cards };
+}
+
+function withPage(fn) {
+  const CGP = load();
+  const doc = domshim.install();
+  const F = domshim.FakeElement;
+  const saved = { location: globalThis.location, chrome: globalThis.chrome, window: globalThis.window };
+  const sent = [];
+  globalThis.location = { pathname: '/' };
+  globalThis.window = { location: { href: '' }, innerWidth: 1200, addEventListener() {} };
+  globalThis.chrome = {
+    runtime: { sendMessage: (m, cb) => { sent.push(m); if (cb) cb(); } },
+    storage: { local: { get: () => Promise.resolve({}), set: () => Promise.resolve() }, onChanged: { addListener() {} } }
+  };
+  const page = dashboardPage(doc, F);
+  const values = Object.assign({}, CGP.DEFAULTS, { courseCalendarUrl: '' });
+  const ctrl = new CGP.DashboardController({ settings: { values }, api: null, now: () => at('2026-11-30') });
+  ctrl.courses = [{ id: '1', name: 'Chemistry 2', course_code: 'CHEM-2' }];
+  ctrl.calendarLoaded = true;
+  ctrl.tz = NY;
+  try {
+    return fn({ CGP, doc, page, ctrl, values, sent, F });
+  } finally {
+    Object.assign(globalThis, saved);
+  }
+}
+
+const URL = 'https://calendar.google.com/calendar/ical/abc%40group.calendar.google.com/public/basic.ics';
+
+function calendarRecord(CGP) {
+  return { url: CGP.courseCalendar.normalizeUrl(URL), ok: true, fetchedAt: at('2026-11-30', 7), occ: OCC };
+}
+
+function orders(page) {
+  return ['1', '2', '3', '4'].map((id) => page.cards[id].style.order || '');
+}
+
+function timeTag(card) {
+  return card.querySelector('.cgp-dash-time');
+}
+
+suite('dashboard: the page', (test) => {
+  test('no calendar connected: the cards are exactly as Canvas drew them', () => withPage(({ page, ctrl }) => {
+    ctrl.apply();
+    a.deep(orders(page), ['', '', '', '']);
+    a.eq(page.box.classList.contains('cgp-dash-reflow'), false);
+    ['1', '2', '3', '4'].forEach((id) => {
+      a.eq(timeTag(page.cards[id]), null, 'no time on card ' + id);
+      a.eq(page.cards[id].hasAttribute('data-cgp-dash-order'), false);
+    });
+  }));
+
+  test('with a calendar, the cards follow the day’s classes and show their times', () => withPage(({ CGP, page, ctrl, values }) => {
+    values.courseCalendarUrl = URL;
+    ctrl.calendar = calendarRecord(CGP);
+    ctrl.apply();
+    // Bio 8:05 -> 0, Physics 9:10 -> 1, Chem 12:30 -> 2, Advisory (never) -> 3
+    a.deep(orders(page), ['2', '0', '1', '3']);
+    a.eq(timeTag(page.cards['2']).textContent, '8:05 AM');
+    a.ok(/AP Bio P1/.test(timeTag(page.cards['2']).title), 'says which calendar class it is');
+    a.eq(timeTag(page.cards['4']), null, 'a course the calendar never names gets no time');
+    ctrl.apply();
+    a.eq(page.cards['2'].querySelectorAll('.cgp-dash-time').length, 1, 'applying again adds nothing');
+  }));
+
+  test('disconnecting the calendar (or turning the setting off) puts Canvas’s order back', () => withPage(({ CGP, page, ctrl, values }) => {
+    values.courseCalendarUrl = URL;
+    ctrl.calendar = calendarRecord(CGP);
+    ctrl.apply();
+    values.dashboardClassOrder = false;
+    ctrl.apply();
+    a.deep(orders(page), ['', '', '', '']);
+    a.eq(timeTag(page.cards['2']), null);
+    a.eq(page.box.classList.contains('cgp-dash-reflow'), false);
+    values.dashboardClassOrder = true;
+    ctrl.apply();
+    a.deep(orders(page), ['2', '0', '1', '3']);
+    values.courseCalendarUrl = '';
+    ctrl.apply();
+    a.deep(orders(page), ['', '', '', '']);
+  }));
+
+  test('a stored calendar for an address since replaced is not used; the new one is asked for once', () => withPage(({ CGP, page, ctrl, values, sent }) => {
+    values.courseCalendarUrl = URL;
+    ctrl.calendar = Object.assign(calendarRecord(CGP), { url: 'https://example.com/old.ics' });
+    ctrl.apply();
+    ctrl.apply();
+    a.deep(orders(page), ['', '', '', '']);
+    a.eq(sent.length, 1);
+    a.eq(sent[0].type, 'cgp.calendar.refresh');
+  }));
+
+  test('the Find a student box sits under the Dashboard heading, for a teacher only', () => withPage(({ page, ctrl, values }) => {
+    ctrl.apply();
+    const box = page.dash.querySelector('.cgp-dash-search');
+    a.ok(box, 'shown');
+    a.eq(page.dash.children.indexOf(box), page.dash.children.indexOf(page.header) + 1, 'right after the heading');
+    ctrl.apply();
+    a.eq(page.dash.querySelectorAll('.cgp-dash-search').length, 1, 'only one');
+    values.dashboardStudentSearch = false;
+    ctrl.apply();
+    a.eq(page.dash.querySelector('.cgp-dash-search'), null, 'setting off: gone');
+    values.dashboardStudentSearch = true;
+    ctrl.courses = [];
+    ctrl.apply();
+    a.eq(page.dash.querySelector('.cgp-dash-search'), null, 'teaches nothing: not shown');
+  }));
+
+  test('typing a name lists the student in each class; Enter opens that gradebook on their row', () => withPage(({ CGP, page, ctrl }) => {
+    ctrl.apply();
+    const search = ctrl.search;
+    search.index = [
+      { userId: '55', name: 'Tommy Newnam', sortName: 'Newnam, Tommy', courseId: '7', courseName: 'AP Biology', term: '' },
+      { userId: '55', name: 'Tommy Newnam', sortName: 'Newnam, Tommy', courseId: '9', courseName: 'Physics', term: '' },
+      { userId: '60', name: 'Ada Lovelace', sortName: 'Lovelace, Ada', courseId: '7', courseName: 'AP Biology', term: '' }
+    ];
+    const input = page.dash.querySelector('.cgp-dash-search__input');
+    input.value = 'newn';
+    input.dispatchEvent({ type: 'input' });
+    a.ok(search.isOpen(), 'results open');
+    const list = search.menu.querySelector('.cgp-course-menu__list');
+    a.ok(/AP Biology/.test(list.innerHTML) && /Physics/.test(list.innerHTML), 'both of the student’s classes');
+    a.ok(!/Lovelace/.test(list.innerHTML));
+    input.dispatchEvent({ type: 'keydown', key: 'Enter' });
+    a.eq(globalThis.window.location.href, '/courses/7/gradebook' + CGP.StudentSearch.HASH_PREFIX + '55');
+  }));
+});
+
+suite('dashboard: wiring', (test) => {
+  test('manifest.json and script-manifest.js give the dashboard the same scripts, on Canvas’s root page only', () => {
+    const { manifest } = pageScripts();
+    const src = fs.readFileSync(path.join(ROOT, 'src/script-manifest.js'), 'utf8');
+    const list = (name) => /export const NAME = \[([\s\S]*?)\];/.source.replace('NAME', name);
+    const js = new RegExp(list('DASHBOARD_JS')).exec(src)[1].match(/'[^']+'/g).map((s) => s.slice(1, -1));
+    const css = new RegExp(list('DASHBOARD_CSS')).exec(src)[1].match(/'[^']+'/g).map((s) => s.slice(1, -1));
+    const entry = manifest.content_scripts.find((cs) => (cs.js || []).indexOf('src/dashboard/dashboard.js') >= 0);
+    a.ok(entry, 'in the manifest');
+    a.deep(entry.js, js);
+    a.deep(entry.css, css);
+    a.deep(entry.matches, ['*://*.instructure.com/', '*://*.instructure.com/?*']);
+    js.concat(css).forEach((f) => a.ok(fs.existsSync(path.join(ROOT, f)), f));
+    a.ok(!entry.all_frames, 'the page only');
+  });
+
+  test('every dashboard style is scoped to the dashboard’s own classes', () => {
+    const cssText = fs.readFileSync(path.join(ROOT, 'src/styles/dashboard.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const selectors = cssText.split('}').map((b) => b.split('{')[0].trim()).filter(Boolean);
+    selectors.forEach((group) => group.split(',').forEach((sel) => {
+      const s = sel.trim();
+      a.ok(s === 'html.cgp-dash' || /^html\.cgp-dash \.cgp-/.test(s), s);
+    }));
+  });
+
+  test('both settings exist, default on, and have a switch on the options page', () => {
+    const CGP = load();
+    const html = fs.readFileSync(path.join(ROOT, 'src/options/options.html'), 'utf8');
+    ['dashboardStudentSearch', 'dashboardClassOrder'].forEach((k) => {
+      a.eq(CGP.DEFAULTS[k], true, k);
+      a.ok(new RegExp('id="' + k + '" type="checkbox"').test(html), k + ' switch');
+    });
+  });
+});
