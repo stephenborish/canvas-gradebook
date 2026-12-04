@@ -1202,9 +1202,17 @@
     _push: function (level, k, data) {
       this.events.push({ t: Date.now(), level: level, k: k, data: data === undefined ? null : data });
       if (this.events.length > this.maxEvents) this.events.shift();
+      // Printed with console.log whatever the level: Chrome lists every
+      // console.warn / console.error from an extension on its Errors page,
+      // which made routine notes look like crashes (and showed their data
+      // as "[object Object]"). The level is in the line; the Diagnostics
+      // tab is where the log is read.
       if (this.enabled && typeof console !== 'undefined') {
-        var fn = level === 'error' ? 'error' : (level === 'warn' ? 'warn' : 'log');
-        try { console[fn]('[Gradebook+]', k, data === undefined ? '' : data); } catch (e) { /* ignore */ }
+        var shown = '';
+        if (data !== undefined && data !== null) {
+          try { shown = JSON.stringify(data); } catch (e) { shown = String(data); }
+        }
+        try { console.log('[Gradebook+] ' + level.toUpperCase() + ' ' + k + (shown ? ' ' + shown : '')); } catch (e) { /* ignore */ }
       }
       this._flushSoon();
     },

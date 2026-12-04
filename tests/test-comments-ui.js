@@ -512,7 +512,7 @@ function speedGraderEnv(opts) {
   win.top = win; win.self = win;
   const CGPx = {
     settings: { values: { speedgraderDrafts: true, snippets: opts.snippets || [] } },
-    diag: { bump() {}, log() {}, warn() {}, error() {} },
+    diag: { bump() {}, set() {}, log() {}, warn() {}, error() {} },
     ui: { error() {}, toast() {} },
     util: {}
   };
@@ -592,6 +592,68 @@ suite('SpeedGrader drafts and confirmation', (test) => {
     env.docFire('input', sg.textarea);
     env.advance(450);
     a.eq(env.store[env.keyFor('12')] && env.store[env.keyFor('12')].text, 'For B');
+  });
+
+  /* Canvas's rich comment editor: no visible textarea; the teacher types
+   * into the body of a same-origin iframe in the comment panel. */
+  function bootRich(env) {
+    const mount = mk('div', { id: 'speed_grader_comment_textarea_mount_point' });
+    const frame = mk('iframe', { id: 'rce-abc_ifr' });
+    mount.appendChild(frame);
+    env.doc.body.appendChild(mount);
+    const body = mk('body');
+    body.setAttribute('contenteditable', 'true');
+    body.isContentEditable = true;
+    const frameListeners = {};
+    const frameDoc = {
+      body, nodeType: 9,
+      defaultView: { frameElement: frame, Event: function (t) { this.type = t; } },
+      addEventListener: (type, fn) => {
+        const l = (frameListeners[type] = frameListeners[type] || []);
+        if (l.indexOf(fn) < 0) l.push(fn);
+      }
+    };
+    body.ownerDocument = frameDoc;
+    frame.contentDocument = frameDoc;
+    const comments = mk('div', { id: 'comments' });
+    env.doc.body.appendChild(comments);
+    const submit = mk('button', { id: 'comment_submit_button' });
+    env.doc.body.appendChild(submit);
+    const handle = env.CGP.startSpeedGrader('5');
+    env.advance(700);
+    const fire = (type, target) => (frameListeners[type] || []).slice().forEach((fn) => fn({ type, target }));
+    return { body, frame, comments, submit, handle, fire, frameListeners };
+  }
+
+  test('the rich comment editor: typing in its frame is saved as a draft, and comes back for that student', async () => {
+    const env = speedGraderEnv();
+    const sg = bootRich(env);
+    a.eq(sg.handle.state.textarea, sg.body, 'the editor’s body is the comment box');
+    a.ok((sg.frameListeners.input || []).length, 'listening inside the editor’s frame');
+    sg.fire('focusin', sg.body);
+    sg.body.innerHTML = '<p>Check your units</p><p>on the SA:V ratio</p>';
+    sg.fire('input', sg.body.children[0]);
+    env.advance(450);
+    a.eq(env.store[env.keyFor('11')] && env.store[env.keyFor('11')].text, 'Check your units\non the SA:V ratio');
+    // Next student, then back: the box comes back empty and the draft is put in.
+    env.setStudent('12');
+    sg.body.innerHTML = '<p><br></p>';
+    env.advance(300);
+    await flush();
+    a.eq(env.store[env.keyFor('12')], undefined, 'nothing saved under the next student');
+    env.setStudent('11');
+    env.advance(300);
+    await flush();
+    a.eq(sg.body.children.length, 2, 'one paragraph per line');
+    a.deep(sg.body.children.map((c) => c.textContent), ['Check your units', 'on the SA:V ratio'], 'the draft is back');
+  });
+
+  test('the rich editor’s frame document replaced: its listeners go back on', () => {
+    const env = speedGraderEnv();
+    const sg = bootRich(env);
+    Object.keys(sg.frameListeners).forEach((k) => { sg.frameListeners[k].length = 0; });   // document.open()
+    env.advance(1600);
+    a.ok((sg.frameListeners.input || []).length, 'listening again');
   });
 
   test('a textarea Canvas replaces after the startup poll still gets drafts', () => {
