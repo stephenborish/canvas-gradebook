@@ -111,6 +111,14 @@ html.cgp-dash .cgp-dash-reflow {
   flex-wrap: wrap;
 }
 
+/* Canvas's Published / Unpublished boxes, stacked so the unpublished one
+ * can be put last. */
+html.cgp-dash .cgp-dash-stack {
+  display: flex !important;
+  flex-direction: column;
+}
+html.cgp-dash .cgp-dash-stack > * { min-width: 0; }
+
 html.cgp-dash .cgp-dash-anchor { position: relative; }
 
 /* When the card's class meets, on the card's picture (top left; Canvas's

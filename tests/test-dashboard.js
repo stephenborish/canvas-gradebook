@@ -348,6 +348,35 @@ suite('dashboard: the page', (test) => {
     a.deep(orders(page), ['', '', '', '']);
   }));
 
+  test('Canvas’s Published / Unpublished boxes: cards ordered within each, the unpublished box always last', () => withPage(({ CGP, page, ctrl, values, F }) => {
+    // Canvas draws "Unpublished Courses (1)" above "Published Courses (3)".
+    const wrap = new F('div'); wrap.classList.add('unpublished_courses_redesign');
+    page.dash.removeChild(page.box);
+    page.dash.appendChild(wrap);
+    const box = (label) => {
+      const b = new F('div'); b.classList.add('ic-DashboardCard__box');
+      const h = new F('h2'); h.textContent = label; b.appendChild(h);
+      const grid = new F('div'); grid.classList.add('ic-DashboardCard__box__container'); b.appendChild(grid);
+      wrap.appendChild(b);
+      return { b, grid };
+    };
+    const unpub = box('Unpublished Courses (1)');
+    const pub = box('Published Courses (3)');
+    unpub.grid.appendChild(page.cards['4']);
+    ['1', '2', '3'].forEach((id) => pub.grid.appendChild(page.cards[id]));
+    values.courseCalendarUrl = URL;
+    ctrl.calendar = calendarRecord(CGP);
+    ctrl.apply();
+    a.deep(orders(page).slice(0, 3), ['2', '0', '1'], 'Bio, Physics, Chem within the published box');
+    a.ok(wrap.classList.contains('cgp-dash-stack'));
+    a.ok(Number(unpub.b.style.order) > Number(pub.b.style.order), 'the unpublished box goes below the published one');
+    a.eq(wrap.style.order || '', '', 'the boxes’ container itself is not moved');
+    values.dashboardClassOrder = false;
+    ctrl.apply();
+    a.eq(unpub.b.style.order, '', 'turned off: Canvas’s order back');
+    a.eq(wrap.classList.contains('cgp-dash-stack'), false);
+  }));
+
   test('a stored calendar for an address since replaced is not used; the new one is asked for once', () => withPage(({ CGP, page, ctrl, values, sent }) => {
     values.courseCalendarUrl = URL;
     ctrl.calendar = Object.assign(calendarRecord(CGP), { url: 'https://example.com/old.ics' });
