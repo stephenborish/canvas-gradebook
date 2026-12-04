@@ -225,6 +225,76 @@ suite('SelectionController & multi-cell bulk comment', (test) => {
     a.eq(ctrl.targets().map((t) => t.userId).join(','), '203', 'only the Ctrl-clicked cell');
   });
 
+  test('first Ctrl-click includes the active cell the keyboard moved to, not the one clicked before', async () => {
+    const CGP = loadGradebookDom();
+    const doc = domshim.install();
+    const FakeElement = domshim.FakeElement;
+    const cells = ['201', '202', '203', '204'].map((sid) => gridCell(doc, FakeElement, sid));
+    const info = (el) => ({ el, columnType: 'assignment', assignmentId: '101', studentId: el.getAttribute('data-sid'),
+      rowIndex: Number(el.getAttribute('data-sid')) - 201, colIndex: 1 });
+    let active = cells[0];
+    const adapter = {
+      cellInfo: (el) => el && el.classList.contains('slick-cell') ? info(el) : null,
+      activeCellInfo: () => info(active)
+    };
+    const { ctrl, handlers } = startWithListeners(CGP, doc, adapter);
+    handlers.mousedown(evt(cells[0], {}));       // click row 0
+    handlers.keydown(evt(cells[0], { key: 'Enter' }));
+    active = cells[1];                            // Canvas saves and moves down to row 1
+    await new Promise((r) => setTimeout(r, 250));
+    handlers.mousedown(evt(cells[3], { metaKey: true }));
+    a.eq(ctrl.targets().map((t) => t.userId).sort().join(','), '202,204',
+      'the outlined row-1 cell is selected; row 0, which it moved away from, is not');
+  });
+
+  test('Canvas opening its editor on a cell makes that cell the one the next Ctrl-click adds to', () => {
+    const CGP = loadGradebookDom();
+    const doc = domshim.install();
+    const FakeElement = domshim.FakeElement;
+    const cells = ['201', '202', '203'].map((sid) => gridCell(doc, FakeElement, sid));
+    const input = new FakeElement('input');
+    cells[2].appendChild(input);
+    const info = (el) => {
+      const c = el.classList.contains('slick-cell') ? el : el.closest('.slick-cell');
+      return { el: c, columnType: 'assignment', assignmentId: '101', studentId: c.getAttribute('data-sid'),
+        rowIndex: Number(c.getAttribute('data-sid')) - 201, colIndex: 1 };
+    };
+    let active = cells[0];
+    const adapter = {
+      cellInfo: (el) => el && (el.classList.contains('slick-cell') || el.closest('.slick-cell')) ? info(el) : null,
+      activeCellInfo: () => info(active)
+    };
+    const { ctrl, handlers } = startWithListeners(CGP, doc, adapter);
+    handlers.mousedown(evt(cells[0], {}));
+    active = cells[2];                            // Tab / arrows; Canvas opens the editor on row 2
+    handlers.focusin({ target: input });
+    handlers.mousedown(evt(cells[1], { ctrlKey: true }));
+    a.eq(ctrl.targets().map((t) => t.userId).sort().join(','), '202,203');
+  });
+
+  test('the keyboard never moves the anchor while cells are selected', async () => {
+    const CGP = loadGradebookDom();
+    const doc = domshim.install();
+    const FakeElement = domshim.FakeElement;
+    const cells = ['201', '202', '203'].map((sid) => gridCell(doc, FakeElement, sid));
+    const info = (el) => ({ el, columnType: 'assignment', assignmentId: '101', studentId: el.getAttribute('data-sid'),
+      rowIndex: Number(el.getAttribute('data-sid')) - 201, colIndex: 1 });
+    let active = cells[0];
+    const adapter = {
+      cellInfo: (el) => el && el.classList.contains('slick-cell') ? info(el) : null,
+      activeCellInfo: () => info(active)
+    };
+    const { ctrl, handlers } = startWithListeners(CGP, doc, adapter);
+    handlers.mousedown(evt(cells[0], {}));
+    handlers.mousedown(evt(cells[1], { ctrlKey: true }));
+    const before = JSON.stringify(ctrl.anchor);
+    handlers.keydown(evt(cells[1], { key: 'Enter' }));   // bulk entry's own Enter
+    active = cells[2];
+    await new Promise((r) => setTimeout(r, 250));
+    a.eq(JSON.stringify(ctrl.anchor), before);
+    a.eq(ctrl.size(), 2);
+  });
+
   test('Shift-click extends from where the keyboard moved the active cell', async () => {
     const CGP = loadGradebookDom();
     const doc = domshim.install();
