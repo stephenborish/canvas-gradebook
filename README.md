@@ -652,21 +652,26 @@ skipping one never hides another.
 | Class schedule | options page (Class Schedule tab) | what it does in Assign To, then a guided calendar connection |
 
 - **After a fresh install** the first gradebook shows a welcome card listing all seven; the teacher
-  picks one or closes it. Closing it hides nothing.
-- **Each tutorial still unseen** is then offered with a small card in the corner of the page it runs
-  on, one at a time: **Show me**, **Skip this one** (that tutorial only), or `×` (not again in this
-  tab). The two that run on the options page are offered on the Canvas page they are about:
-  Comment snippets on the gradebook, Class schedule on the course home page. SpeedGrader itself never
-  shows a tutorial, since the teacher is mid-grading there.
+  picks one or closes it.
+- **While the teacher keeps watching**, each tutorial still unseen is offered with a small card in the
+  corner of the page it runs on, one at a time: **Show me** or **No thanks** (or `×`). The two that run
+  on the options page are offered on the Canvas page they are about: Comment snippets on the
+  gradebook, Class schedule on the course home page. SpeedGrader itself never shows a tutorial, since
+  the teacher is mid-grading there.
+- **Turning them down once is for good.** Closing the welcome card without picking a tutorial,
+  **No thanks** or `×` on an offer, or leaving a tutorial part-way (`Esc` or `×`) means no tutorial
+  is offered on its own again: not in another tab, not after an update, and not when a new version
+  adds a tutorial. They stay in the options page's **Tutorials** list.
 - The last card of each tutorial offers **Next:** the next unseen one.
-- In a tutorial, `←` / `→` move, and `Esc` or `×` skips **that tutorial only**. Stops marked
-  **Try it** let the click through; the card folds into a small pill until **Next**.
+- In a tutorial, `←` / `→` move. Stops marked **Try it** let the click through; the card folds into
+  a small pill until **Next**.
 - Progress is kept: a reload carries on from the same stop.
 - **Tutorials** in the options page's sidebar lists every tutorial with **Show me**, and **Show the
-  welcome card again** resets them all.
-- Updates never show a welcome card. A record from the old single tour keeps what it had finished;
-  the rest is offered again one at a time, since the old tour hid everything when any card closed.
-  An install from before the tour existed is offered nothing on its own.
+  welcome card again** resets them all and turns the offers back on.
+- Updates never show a welcome card or bring tutorials back. A record saved before this rule existed
+  counts as turned down once its welcome card was closed, and a record from the old single tour keeps
+  what it had finished and offers nothing more. An install from before the tour existed is offered
+  nothing on its own.
 - While a card is up on a Canvas page, keystrokes outside it are held back, so an `M` or a digit
   can never land in a grade cell behind it. SpeedGrader never shows any of it.
 - The words live in `src/tour/tour-content.js`, whose header has the writing rules: a plain title,

@@ -1,6 +1,7 @@
-/* The tutorials: one per part of Gradebook+, each tracked on its own, so
- * skipping one never hides the others. Offered after a fresh install, never
- * on an update, and always available from the options page's Tutorials. */
+/* The tutorials: one per part of Gradebook+, each tracked on its own.
+ * Offered after a fresh install, never on an update, and always available
+ * from the options page's Tutorials. Once a teacher turns them down, none is
+ * offered on its own again - not after an update, not when one is added. */
 'use strict';
 
 const fs = require('fs');
@@ -89,7 +90,7 @@ suite('Tutorials: each part on its own', (test) => {
     a.eq(TourState.decide(v, 'other', null, ['welcome']), null, 'closed with X: not again in this tab');
   });
 
-  test('closing the welcome card hides none of the tutorials', async () => {
+  test('picking a tutorial from the welcome card keeps the others coming', async () => {
     const store = fresh();
     const s = new TourState(store);
     await s.welcomeSeen();
@@ -99,36 +100,66 @@ suite('Tutorials: each part on its own', (test) => {
     a.deep(TourState.decide(v, 'home', null, []), { kind: 'offer', section: 'classes' });
   });
 
-  test('skipping one tutorial leaves every other one available', async () => {
+  test('closing the welcome card without picking one: nothing is offered again', async () => {
+    const store = fresh();
+    await new TourState(store).dismiss();
+    const v = rec(store);
+    a.eq(v.offers, 'off');
+    ['gradebook', 'home', 'people', 'other'].forEach((page) => a.eq(TourState.decide(v, page, null, []), null, page));
+  });
+
+  test('finishing tutorials keeps them coming; skipping one stops the offers', async () => {
     const store = fresh();
     const s = new TourState(store);
     await s.welcomeSeen();
-    await s.begin('grading', 'statuses');
-    await s.finish('grading', 'skipped');
-    const v = rec(store);
-    a.eq(TourState.statusOf(v, 'grading'), 'skipped');
-    ['student', 'tools', 'snippets', 'classes', 'groups', 'schedule'].forEach((id) => a.eq(TourState.statusOf(v, id), 'new', id));
-    a.eq(v.active, null);
-    a.deep(TourState.decide(v, 'gradebook', null, []), { kind: 'offer', section: 'student' }, 'the next one is offered');
+    await s.finish('grading', 'done');
+    a.deep(TourState.decide(rec(store), 'gradebook', null, []), { kind: 'offer', section: 'student' }, 'the next one is offered');
+    await s.begin('student', 'si-work');
     await s.finish('student', 'skipped');
-    await s.finish('tools', 'done');
-    a.deep(TourState.decide(rec(store), 'home', null, []), { kind: 'offer', section: 'classes' }, 'course page tutorials are untouched');
-    a.deep(TourState.decide(rec(store), 'gradebook', null, []), { kind: 'offer', section: 'snippets' }, 'snippets are offered on the gradebook');
-    await s.finish('snippets', 'skipped');
-    a.eq(TourState.decide(rec(store), 'gradebook', null, []), null, 'nothing left for the gradebook');
-    a.deep(TourState.decide(rec(store), 'people', null, []), { kind: 'offer', section: 'groups' }, 'Make groups is still offered');
+    const v = rec(store);
+    a.eq(TourState.statusOf(v, 'student'), 'skipped');
+    a.eq(v.active, null);
+    a.eq(v.offers, 'off');
+    ['gradebook', 'home', 'people'].forEach((page) => a.eq(TourState.decide(v, page, null, []), null, page));
+    ['tools', 'snippets', 'classes', 'groups', 'schedule'].forEach((id) => a.eq(TourState.statusOf(v, id), 'new', id + ' is still in the options page list'));
   });
 
-  test('closing an offer with X hides only that offer, only in this tab', () => {
-    const v = { flow: 3, welcome: 'seen', sections: {} };
-    a.deep(TourState.decide(v, 'gradebook', null, ['grading']), { kind: 'offer', section: 'student' });
-    a.deep(TourState.decide(v, 'gradebook', null, []), { kind: 'offer', section: 'grading' });
+  test('X or No thanks on an offer turns tutorials down for good, in every tab', async () => {
+    const store = memoryStorage({ [TourState.KEY]: { flow: 3, welcome: 'seen', offers: 'on', sections: {} } });
+    a.deep(TourState.decide(rec(store), 'gradebook', null, ['grading']), { kind: 'offer', section: 'student' }, 'only snoozed: the next one');
+    await new TourState(store).finish('grading', 'skipped');
+    a.eq(TourState.decide(rec(store), 'gradebook', null, []), null, 'a new tab: still nothing');
+    const src = fs.readFileSync(path.join(ROOT, 'src/tour/tour.js'), 'utf8');
+    const offer = src.slice(src.indexOf('function showOffer'), src.indexOf('/* ---------------------------------------------------------------- boot */'));
+    a.ok(/class="x" type="button" data-act="skip"/.test(offer), 'the X is "No thanks", not "Not now"');
+    a.ok(/act === 'skip'[\s\S]*state\.dismiss\(\)[\s\S]*state\.finish\(d\.section, 'skipped'\)/.test(offer));
+    a.not(/data-act="later"/.test(offer));
   });
 
   test('the class schedule is offered on the course home page, after copying', () => {
-    const v = { flow: 3, welcome: 'seen', sections: { classes: 'skipped' } };
+    const v = { flow: 3, welcome: 'seen', offers: 'on', sections: { classes: 'done' } };
     a.deep(TourState.decide(v, 'home', null, []), { kind: 'offer', section: 'schedule' });
     a.eq(TourState.decide(v, 'other', null, []), null, 'other course pages stay quiet');
+  });
+
+  test('an update never brings tutorials back for a teacher past the welcome card', async () => {
+    // Saved by an earlier version (no `offers`): the welcome card was closed,
+    // one tutorial finished; two tutorials have since been added.
+    const before = { flow: 3, welcome: 'seen', sections: { grading: 'done' }, active: null, requested: null };
+    const store = memoryStorage({ [TourState.KEY]: before });
+    await new TourState(store).handleInstalled('update');
+    a.deep(rec(store), before, 'the update writes nothing');
+    ['gradebook', 'home', 'people', 'other'].forEach((page) => a.eq(TourState.decide(rec(store), page, null, []), null, page));
+    a.not(TourState.wantedHere({ pathname: '/courses/5/gradebook', hash: '' }, rec(store), []));
+    // Still on the welcome card when the update came: it is still shown.
+    const due = { flow: 3, welcome: 'due', sections: {} };
+    a.deep(TourState.decide(due, 'gradebook', null, []), { kind: 'welcome' });
+    // The old single tour, closed: nothing either.
+    const old = { pending: false, flow: 2, outcome: 'skipped', lastStep: 'intro', path: 'intro' };
+    ['gradebook', 'home', 'people'].forEach((page) => a.eq(TourState.decide(old, page, null, []), null, page));
+    // ...but the options page can still start any one.
+    await new TourState(store).request('groups');
+    a.deep(TourState.decide(rec(store), 'people', null, []), { kind: 'tour', section: 'groups', stop: null });
   });
 
   test('a tutorial part-way carries on where it was, on its own page', async () => {
@@ -180,6 +211,7 @@ suite('Tutorials: each part on its own', (test) => {
     await new TourState(store).request();
     const v = rec(store);
     a.eq(v.welcome, 'due');
+    a.eq(v.offers, 'on', 'and offers them again');
     ids.forEach((id) => a.eq(TourState.statusOf(v, id), 'new'));
   });
 
@@ -191,10 +223,11 @@ suite('Tutorials: each part on its own', (test) => {
     a.eq(TourState.nextNew(allBut('nothing'), 'schedule'), null);
   });
 
-  test('records from the old single tour: what was finished stays finished, the rest is offered', () => {
+  test('records from the old single tour: what was finished stays finished, nothing is offered', () => {
     const skippedIntro = TourState.normalize({ pending: false, flow: 2, outcome: 'skipped', lastStep: 'intro', path: 'intro' });
-    ids.forEach((id) => a.eq(TourState.statusOf(skippedIntro, id), 'new', 'closing the old intro hid ' + id));
+    ids.forEach((id) => a.eq(TourState.statusOf(skippedIntro, id), 'new', id + ' is still in the options page list'));
     a.eq(skippedIntro.welcome, 'seen', 'no welcome card on an update');
+    a.eq(skippedIntro.offers, 'off', 'and no offers');
     const grade = TourState.normalize({ pending: false, flow: 2, outcome: 'completed', path: 'grade' });
     a.eq(TourState.statusOf(grade, 'grading'), 'done');
     a.eq(TourState.statusOf(grade, 'student'), 'new');
@@ -205,6 +238,7 @@ suite('Tutorials: each part on its own', (test) => {
     a.deep(partway.active, { section: 'grading', stop: 'statuses' });
     const freshOld = TourState.normalize({ pending: true, flow: 2, chapter: 'gradebook', path: null, stop: null });
     a.eq(freshOld.welcome, 'due');
+    a.eq(freshOld.offers, 'on', 'never got as far as the welcome card');
   });
 
   test('a fresh install, and only a fresh install, writes the record', async () => {
@@ -329,7 +363,7 @@ suite('Tutorials: each part on its own', (test) => {
     a.not(opts.includes("'cgp.tour'"), 'no second copy of the key');
   });
 
-  test('the tour cleans up after itself, and Escape or X skips only the tutorial on screen', () => {
+  test('the tour cleans up after itself, and Escape or X skips the tutorial on screen', () => {
     const src = fs.readFileSync(path.join(ROOT, 'src/tour/tour.js'), 'utf8');
     a.not(/function tick\b/.test(src), 'no requestAnimationFrame loop');
     a.ok(src.includes('ResizeObserver'));
@@ -337,5 +371,7 @@ suite('Tutorials: each part on its own', (test) => {
     a.ok(/state\.finish\(this\.section, how === 'done' \? 'done' : 'skipped'\)/.test(src));
     a.ok(src.includes('aria-label="Skip this tutorial"'));
     a.not(/markDone/.test(src), 'nothing ends every tutorial at once');
+    a.ok(/if \(this\.chosen\) \{ if \(this\.state\.welcomeSeen\) this\.state\.welcomeSeen\(\); \}\s*else if \(this\.state\.dismiss\) this\.state\.dismiss\(\);/.test(src),
+      'the welcome card closed without a pick turns tutorials down');
   });
 });
