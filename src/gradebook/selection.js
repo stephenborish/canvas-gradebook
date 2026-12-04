@@ -310,6 +310,26 @@
     return info;
   };
 
+  /* With nothing selected, the cell Canvas shows as active becomes the
+   * reference point (anchor) for the next Cmd/Ctrl-click - exactly as a plain
+   * click on it makes it. Called whenever Canvas's active cell moves by
+   * keyboard (Enter, Tab, the arrows) or its editor opens on a cell. */
+  P.followActive = function (info) {
+    if (this.keys.size) return;
+    var t = info && info.columnType === 'assignment' && info.assignmentId && info.studentId &&
+      info.rowIndex !== null && info.rowIndex !== undefined &&
+      info.colIndex !== null && info.colIndex !== undefined && !this.isTestTarget(info)
+      ? info : this.activeTarget();
+    if (t) this.anchor = { rowIndex: t.rowIndex, colIndex: t.colIndex };
+  };
+
+  var NAV_KEYS = { Enter: 1, Tab: 1, ArrowUp: 1, ArrowDown: 1, ArrowLeft: 1, ArrowRight: 1 };
+  // The grid itself: its cells, its panes, or the focus holder SlickGrid
+  // keeps inside its container while the teacher moves with the keyboard.
+  function inGrid(el) {
+    return !!(el && el.closest && el.closest('.slick-cell, .slick-viewport, .slick-pane, .grid-canvas, [class*="slickgrid_"], #gradebook_grid'));
+  }
+
   P.start = function () {
     var self = this;
     this.loadTestIds();
@@ -423,6 +443,35 @@
     // popped up over the cell that had just been selected.
     document.addEventListener('contextmenu', function (e) {
       if (e.ctrlKey && claimedFor(e)) e.preventDefault();
+    }, true);
+
+    // The active cell moves by keyboard too - Enter after typing a grade,
+    // Tab, the arrows - and keeps the same outline wherever it lands, so it
+    // looks just as much a part of the selection as a plain-clicked one.
+    // Only a plain click used to set the anchor, so the first Cmd/Ctrl-click
+    // after keyboard navigation silently left that outlined cell out: a bulk
+    // comment (or M / E / L, or a typed grade) then reached every cell the
+    // teacher saw selected but one. (Shift-click already starts from the
+    // active cell; see the mousedown handler.) Canvas opens its editor on
+    // the cell it moves to, so focusin says where it landed; a navigation
+    // key is followed up a moment later in case no editor opened.
+    document.addEventListener('focusin', function (e) {
+      if (!self.settings.values.multiCellSelection || self.keys.size) return;
+      var t = e.target;
+      if (!t || !t.closest || !t.closest('.slick-cell')) return;
+      var info = null;
+      try { info = self.adapter.cellInfo(t); } catch (err) { info = null; }
+      self.followActive(info);
+    }, true);
+    document.addEventListener('keydown', function (e) {
+      if (!self.settings.values.multiCellSelection || self.keys.size) return;
+      if (!NAV_KEYS[e.key] || e.metaKey || e.ctrlKey || e.altKey) return;
+      // Only keys pressed in the grid move Canvas's active cell. An arrow or
+      // Enter typed anywhere else (Find student, a dialog, the comment box)
+      // must not make a cell Canvas merely kept active - from long ago, or
+      // after Escape - the anchor the next Cmd/Ctrl-click adds.
+      if (!inGrid(e.target)) return;
+      setTimeout(function () { self.followActive(null); }, 200);
     }, true);
   };
 

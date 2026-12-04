@@ -12,7 +12,7 @@
  * whether it is snowing or raining around Philadelphia (weather.js). It
  * never reads or stores Canvas data itself. */
 
-import { COMMON_JS, GRADING_JS, BOOT_JS, CONTENT_CSS, GRADING_CSS, FRAME_JS, isCustomCanvasOrigin } from './script-manifest.js';
+import { COMMON_JS, GRADING_JS, BOOT_JS, CONTENT_CSS, GRADING_CSS, FRAME_JS, DASHBOARD_JS, DASHBOARD_CSS, isCustomCanvasOrigin } from './script-manifest.js';
 import { createSelfUpdater, CHECK_NOW } from './self-update.js';
 import { createLiveRelay, LIVE_SYNC_TYPE } from './live-relay.js';
 import { createSettingsTimes } from './settings-times.js';
@@ -34,10 +34,17 @@ const DYNAMIC_WATCH_ID = 'cgp-custom-domains-write-watch';
 const DYNAMIC_FRAME_ID = 'cgp-custom-domains-frames';
 const DYNAMIC_GRADING_ID = 'cgp-custom-domains-grading';
 const DYNAMIC_BOOT_ID = 'cgp-custom-domains-boot';
+const DYNAMIC_DASHBOARD_ID = 'cgp-custom-domains-dashboard';
 
 function toCoursesPattern(origin) {
   // "*://canvas.school.edu/*" -> "*://canvas.school.edu/courses/*"
   return origin.replace(/\/\*$/, '/courses/*');
+}
+
+function toDashboardPatterns(origin) {
+  // "*://canvas.school.edu/*" -> the dashboard, Canvas's root page (with or without a query)
+  const root = origin.replace(/\/\*$/, '/');
+  return [root, root + '?*'];
 }
 
 function toGradebookPattern(origin) {
@@ -74,7 +81,7 @@ async function syncDynamicScripts() {
     const perms = await chrome.permissions.getAll();
     // A class-schedule calendar's site is granted too, and gets no scripts.
     const origins = (perms.origins || []).filter(isCustomCanvasOrigin);
-    const ids = [DYNAMIC_ID, DYNAMIC_GRADING_ID, DYNAMIC_BOOT_ID, DYNAMIC_BRIDGE_ID, DYNAMIC_WATCH_ID, DYNAMIC_FRAME_ID];
+    const ids = [DYNAMIC_ID, DYNAMIC_GRADING_ID, DYNAMIC_BOOT_ID, DYNAMIC_BRIDGE_ID, DYNAMIC_WATCH_ID, DYNAMIC_FRAME_ID, DYNAMIC_DASHBOARD_ID];
     const existing = await chrome.scripting.getRegisteredContentScripts({ ids }).catch(() => []);
     if (existing.length) await chrome.scripting.unregisterContentScripts({ ids: existing.map((s) => s.id) });
     if (!origins.length) return { registered: 0 };
@@ -118,6 +125,13 @@ async function syncDynamicScripts() {
       allFrames: true,
       persistAcrossSessions: true
     }, []);
+    // The dashboard: its own small group (script-manifest.js DASHBOARD_JS).
+    await chrome.scripting.registerContentScripts([Object.assign({
+      id: DYNAMIC_DASHBOARD_ID,
+      matches: [].concat.apply([], origins.map(toDashboardPatterns)),
+      js: DASHBOARD_JS,
+      css: DASHBOARD_CSS
+    }, page)]);
     return { registered: origins.length, matches: origins.map(toCoursesPattern) };
   } catch (e) {
     return { error: String(e && e.message) };
@@ -229,6 +243,18 @@ chrome.runtime.onMessage.addListener((msg, sender, respond) => {
       target: { tabId: sender.tab.id, frameIds: [sender.frameId] },
       files: FrameGate.FILES
     }).then(() => respond({ ok: true }), (e) => respond({ ok: false, error: String(e && e.message) }));
+    return true;
+  }
+  // DocViewer's Fit page / Fit width (speedgrader/docviewer-tools.js): the
+  // frame asks the SpeedGrader page it sits in (frame 0 of its tab) to zoom
+  // its <iframe> element (speedgrader/doc-zoom.js).
+  if (msg && msg.type === 'cgp.docviewer.zoom') {
+    if (!sender || !sender.tab || sender.tab.id === undefined || !sender.frameId) return false;
+    // z null asks how the frame is zoomed now.
+    const z = msg.z === null || msg.z === undefined ? null : Number(msg.z);
+    if (z !== null && !(z > 0 && z <= 1)) { respond({ ok: false }); return false; }
+    chrome.tabs.sendMessage(sender.tab.id, { type: 'cgp.docviewer.applyZoom', z, frameUrl: sender.url || '' }, { frameId: 0 })
+      .then((res) => respond(res || { ok: false }), () => respond({ ok: false }));
     return true;
   }
   // The options page's "Check for updates now".

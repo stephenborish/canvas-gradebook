@@ -225,6 +225,99 @@ suite('SelectionController & multi-cell bulk comment', (test) => {
     a.eq(ctrl.targets().map((t) => t.userId).join(','), '203', 'only the Ctrl-clicked cell');
   });
 
+  test('first Ctrl-click includes the active cell the keyboard moved to, not the one clicked before', async () => {
+    const CGP = loadGradebookDom();
+    const doc = domshim.install();
+    const FakeElement = domshim.FakeElement;
+    const cells = ['201', '202', '203', '204'].map((sid) => gridCell(doc, FakeElement, sid));
+    const info = (el) => ({ el, columnType: 'assignment', assignmentId: '101', studentId: el.getAttribute('data-sid'),
+      rowIndex: Number(el.getAttribute('data-sid')) - 201, colIndex: 1 });
+    let active = cells[0];
+    const adapter = {
+      cellInfo: (el) => el && el.classList.contains('slick-cell') ? info(el) : null,
+      activeCellInfo: () => info(active)
+    };
+    const { ctrl, handlers } = startWithListeners(CGP, doc, adapter);
+    handlers.mousedown(evt(cells[0], {}));       // click row 0
+    handlers.keydown(evt(cells[0], { key: 'Enter' }));
+    active = cells[1];                            // Canvas saves and moves down to row 1
+    await new Promise((r) => setTimeout(r, 250));
+    handlers.mousedown(evt(cells[3], { metaKey: true }));
+    a.eq(ctrl.targets().map((t) => t.userId).sort().join(','), '202,204',
+      'the outlined row-1 cell is selected; row 0, which it moved away from, is not');
+  });
+
+  test('Canvas opening its editor on a cell makes that cell the one the next Ctrl-click adds to', () => {
+    const CGP = loadGradebookDom();
+    const doc = domshim.install();
+    const FakeElement = domshim.FakeElement;
+    const cells = ['201', '202', '203'].map((sid) => gridCell(doc, FakeElement, sid));
+    const input = new FakeElement('input');
+    cells[2].appendChild(input);
+    const info = (el) => {
+      const c = el.classList.contains('slick-cell') ? el : el.closest('.slick-cell');
+      return { el: c, columnType: 'assignment', assignmentId: '101', studentId: c.getAttribute('data-sid'),
+        rowIndex: Number(c.getAttribute('data-sid')) - 201, colIndex: 1 };
+    };
+    let active = cells[0];
+    const adapter = {
+      cellInfo: (el) => el && (el.classList.contains('slick-cell') || el.closest('.slick-cell')) ? info(el) : null,
+      activeCellInfo: () => info(active)
+    };
+    const { ctrl, handlers } = startWithListeners(CGP, doc, adapter);
+    handlers.mousedown(evt(cells[0], {}));
+    active = cells[2];                            // Tab / arrows; Canvas opens the editor on row 2
+    handlers.focusin({ target: input });
+    handlers.mousedown(evt(cells[1], { ctrlKey: true }));
+    a.eq(ctrl.targets().map((t) => t.userId).sort().join(','), '202,203');
+  });
+
+  test('the keyboard never moves the anchor while cells are selected', async () => {
+    const CGP = loadGradebookDom();
+    const doc = domshim.install();
+    const FakeElement = domshim.FakeElement;
+    const cells = ['201', '202', '203'].map((sid) => gridCell(doc, FakeElement, sid));
+    const info = (el) => ({ el, columnType: 'assignment', assignmentId: '101', studentId: el.getAttribute('data-sid'),
+      rowIndex: Number(el.getAttribute('data-sid')) - 201, colIndex: 1 });
+    let active = cells[0];
+    const adapter = {
+      cellInfo: (el) => el && el.classList.contains('slick-cell') ? info(el) : null,
+      activeCellInfo: () => info(active)
+    };
+    const { ctrl, handlers } = startWithListeners(CGP, doc, adapter);
+    handlers.mousedown(evt(cells[0], {}));
+    handlers.mousedown(evt(cells[1], { ctrlKey: true }));
+    const before = JSON.stringify(ctrl.anchor);
+    handlers.keydown(evt(cells[1], { key: 'Enter' }));   // bulk entry's own Enter
+    active = cells[2];
+    await new Promise((r) => setTimeout(r, 250));
+    a.eq(JSON.stringify(ctrl.anchor), before);
+    a.eq(ctrl.size(), 2);
+  });
+
+  test('arrows or Enter typed outside the grid never make a kept-active cell the anchor', async () => {
+    const CGP = loadGradebookDom();
+    const doc = domshim.install();
+    const FakeElement = domshim.FakeElement;
+    const cells = ['201', '202', '203'].map((sid) => gridCell(doc, FakeElement, sid));
+    const info = (el) => ({ el, columnType: 'assignment', assignmentId: '101', studentId: el.getAttribute('data-sid'),
+      rowIndex: Number(el.getAttribute('data-sid')) - 201, colIndex: 1 });
+    const active = cells[2];                      // Canvas kept this cell active (after Escape, say)
+    const adapter = {
+      cellInfo: (el) => el && el.classList.contains('slick-cell') ? info(el) : null,
+      activeCellInfo: () => info(active)
+    };
+    const { ctrl, handlers } = startWithListeners(CGP, doc, adapter);
+    const box = new FakeElement('input');         // Find student, a dialog...
+    doc.body.appendChild(box);
+    handlers.keydown(evt(box, { key: 'ArrowDown' }));
+    handlers.keydown(evt(box, { key: 'Enter' }));
+    await new Promise((r) => setTimeout(r, 250));
+    a.eq(ctrl.anchor, null, 'no anchor from keys typed outside the grid');
+    handlers.mousedown(evt(cells[0], { metaKey: true }));
+    a.eq(ctrl.targets().map((t) => t.userId).join(','), '201', 'only the Ctrl-clicked cell');
+  });
+
   test('Shift-click extends from where the keyboard moved the active cell', async () => {
     const CGP = loadGradebookDom();
     const doc = domshim.install();
@@ -340,6 +433,13 @@ suite('SelectionController & multi-cell bulk comment', (test) => {
     const css = fs.readFileSync(path.join(__dirname, '..', 'src', 'styles', 'gradebook.css'), 'utf8');
     a.ok(/\.slick-row\.cgp-row-hover > \.slick-cell\.cgp-sel/.test(css), 'hovered row keeps the selection tint');
     a.ok(/outline:\s*2px solid var\(--cgp-sel\) !important/.test(css), 'selection ring is an !important outline');
+  });
+
+  test("Canvas's blue lines around the active column are cleared (left of every cell, top of the header)", () => {
+    const css = fs.readFileSync(path.join(__dirname, '..', 'src', 'styles', 'gradebook.css'), 'utf8');
+    a.ok(/html\.cgp-on \.slick-row > \.slick-cell:not\(\.active\),\s*html\.cgp-on \.slick-header-column \{\s*border-left-color: transparent !important;/.test(css), 'left rule cleared on cells and headers');
+    a.ok(/html\.cgp-on \.slick-header-column \{\s*border-top-color: transparent !important;/.test(css), 'top rule cleared on headers');
+    a.ok(/html\.cgp-on \.slick-cell \{\s*border-right: 1px solid var\(--cgp-hairline\) !important;/.test(css), 'the grey column rule on the right stays');
   });
 
   test('KeyboardGradingController opens bulk comment on C when multi-selected, blurring active input', () => {

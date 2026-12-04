@@ -1,0 +1,244 @@
+/* Gradebook+ - the Canvas dashboard (dashboard/dashboard.js).
+ *
+ * Self-contained on purpose: the dashboard does not load gradebook.css,
+ * and every rule here is scoped to html.cgp-dash plus one of this
+ * extension's own classes, so a dashboard with these features off looks
+ * exactly as Canvas draws it. */
+
+html.cgp-dash {
+  --cgp-ink: #2d3b45;
+  --cgp-muted: #6b7780;
+  --cgp-line: #c7cdd1;
+  --cgp-brand: #0374b5;
+  --cgp-brand-wash: #eef6fb;
+  --cgp-surface: #fff;
+  --cgp-shadow: 0 4px 16px rgba(19, 33, 44, 0.16), 0 1px 3px rgba(19, 33, 44, 0.08);
+  --cgp-radius: 8px;
+}
+
+/* ------------------------------------------------------- find a student */
+
+html.cgp-dash .cgp-dash-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 560px;
+  margin: 4px 0 20px;
+}
+/* In the "Dashboard" heading's row: on the title's line, just left of
+ * Canvas's options button, and narrower than the page. */
+html.cgp-dash .cgp-dash-search.cgp-dash-search--row {
+  flex: 0 1 420px;
+  width: auto;
+  min-width: 220px;
+  max-width: 420px;
+  margin: 0 12px 0 auto;
+  align-self: center;
+}
+html.cgp-dash .cgp-dash-search__glyph {
+  position: absolute;
+  left: 12px;
+  width: 16px;
+  height: 16px;
+  color: var(--cgp-muted);
+  pointer-events: none;
+}
+html.cgp-dash .cgp-dash-search__input {
+  box-sizing: border-box;
+  width: 100%;
+  height: 40px;
+  margin: 0;
+  padding: 0 12px 0 36px;
+  font: inherit;
+  font-size: 15px;
+  color: var(--cgp-ink);
+  background: var(--cgp-surface);
+  border: 1px solid var(--cgp-line);
+  border-radius: 6px;
+  box-shadow: none;
+  transition: border-color 100ms ease, box-shadow 100ms ease;
+}
+html.cgp-dash .cgp-dash-search__input::placeholder { color: var(--cgp-muted); }
+html.cgp-dash .cgp-dash-search__input:focus {
+  outline: none;
+  border-color: var(--cgp-brand);
+  box-shadow: 0 0 0 3px rgba(3, 116, 181, 0.18);
+}
+
+/* The results: the same menu the breadcrumb's Find student opens. */
+html.cgp-dash .cgp-course-menu {
+  position: fixed;
+  z-index: 100001;
+  display: none;
+  box-sizing: border-box;
+  padding: 6px;
+  background: var(--cgp-surface);
+  border: 1px solid var(--cgp-line);
+  border-radius: var(--cgp-radius);
+  box-shadow: var(--cgp-shadow);
+  font-size: 13px;
+  color: var(--cgp-ink);
+}
+html.cgp-dash .cgp-course-menu--on { display: block; }
+html.cgp-dash .cgp-course-menu__list { max-height: 360px; overflow: auto; }
+html.cgp-dash .cgp-course-menu__item {
+  display: flex;
+  flex-direction: column;
+  padding: 6px 8px;
+  border-radius: 5px;
+  cursor: pointer;
+}
+html.cgp-dash .cgp-course-menu__item.is-active,
+html.cgp-dash .cgp-course-menu__item:hover { background: var(--cgp-brand-wash); }
+html.cgp-dash .cgp-course-menu__name { font-weight: 600; }
+html.cgp-dash .cgp-course-menu__term {
+  color: var(--cgp-muted);
+  font-size: 11.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+html.cgp-dash .cgp-course-menu__empty { padding: 8px 7px; color: var(--cgp-muted); }
+
+/* ------------------------------------------- classes in the order they meet */
+
+/* Only when Canvas's card box is not already a flex or grid container,
+ * which `order` needs. */
+html.cgp-dash .cgp-dash-reflow {
+  display: flex !important;
+  flex-wrap: wrap;
+}
+
+html.cgp-dash .cgp-dash-anchor { position: relative; }
+
+/* When the card's class meets, on the card's picture (top left; Canvas's
+ * own menu button is top right). It is a button: it opens "where this card
+ * goes" (by class time, always first, always last). */
+html.cgp-dash .cgp-dash-time {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  box-sizing: border-box;
+  height: 22px;
+  margin: 0;
+  padding: 0 6px 0 8px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 18px;
+  white-space: nowrap;
+  color: #1a232b;
+  background: rgba(255, 255, 255, 0.94);
+  border: 0;
+  border-radius: 999px;
+  box-shadow: 0 1px 2px rgba(19, 33, 44, 0.25);
+  cursor: pointer;
+  pointer-events: auto;
+  transition: box-shadow 100ms ease, opacity 120ms ease;
+}
+html.cgp-dash .cgp-dash-time:hover,
+html.cgp-dash .cgp-dash-time[aria-expanded="true"] {
+  background: #fff;
+  box-shadow: 0 0 0 2px rgba(3, 116, 181, 0.55), 0 1px 3px rgba(19, 33, 44, 0.3);
+}
+html.cgp-dash .cgp-dash-time:focus { outline: none; }
+html.cgp-dash .cgp-dash-time:focus-visible {
+  box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--cgp-brand);
+}
+html.cgp-dash .cgp-dash-time__lock,
+html.cgp-dash .cgp-dash-time__caret {
+  display: inline-flex;
+  color: #4a5862;
+}
+html.cgp-dash .cgp-dash-time__lock { display: none; }
+html.cgp-dash .cgp-dash-time__caret { opacity: 0.55; }
+html.cgp-dash .cgp-dash-time:hover .cgp-dash-time__caret,
+html.cgp-dash .cgp-dash-time[aria-expanded="true"] .cgp-dash-time__caret { opacity: 1; }
+/* A class that meets on a later day, not today. */
+html.cgp-dash .cgp-dash-time--later {
+  font-weight: 600;
+  color: #4a5862;
+}
+/* No time to show (locked first or last, or not on the calendar): only a
+ * lock button, shown when the card is pointed at (or the button has the
+ * keyboard) - in the brand colour when the card is locked. */
+html.cgp-dash .cgp-dash-time--idle {
+  width: 26px;
+  padding: 0;
+  justify-content: center;
+  opacity: 0;
+}
+html.cgp-dash .cgp-dash-time--idle .cgp-dash-time__lock { display: inline-flex; }
+html.cgp-dash .cgp-dash-time--pinned .cgp-dash-time__lock { color: var(--cgp-brand); }
+html.cgp-dash .cgp-dash-time--idle .cgp-dash-time__text,
+html.cgp-dash .cgp-dash-time--idle .cgp-dash-time__caret { display: none; }
+html.cgp-dash .cgp-dash-card:hover .cgp-dash-time--idle,
+html.cgp-dash .cgp-dash-card:focus-within .cgp-dash-time--idle,
+html.cgp-dash .cgp-dash-time--idle[aria-expanded="true"] { opacity: 1; }
+
+/* "Where this card goes". */
+html.cgp-dash .cgp-dash-pinmenu {
+  position: fixed;
+  z-index: 100001;
+  box-sizing: border-box;
+  min-width: 200px;
+  max-width: 280px;
+  padding: 6px;
+  background: var(--cgp-surface);
+  border: 1px solid var(--cgp-line);
+  border-radius: var(--cgp-radius);
+  box-shadow: var(--cgp-shadow);
+  font-size: 13px;
+  color: var(--cgp-ink);
+}
+html.cgp-dash .cgp-dash-pinmenu__head {
+  padding: 4px 8px 6px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--cgp-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+html.cgp-dash .cgp-dash-pinmenu__item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  box-sizing: border-box;
+  width: 100%;
+  margin: 0;
+  padding: 6px 8px;
+  font: inherit;
+  text-align: left;
+  color: inherit;
+  background: none;
+  border: 0;
+  border-radius: 5px;
+  cursor: pointer;
+}
+html.cgp-dash .cgp-dash-pinmenu__item::before {
+  content: "";
+  flex: 0 0 14px;
+  height: 14px;
+  text-align: center;
+  font-weight: 700;
+  line-height: 14px;
+  color: var(--cgp-brand);
+}
+html.cgp-dash .cgp-dash-pinmenu__item[aria-checked="true"]::before { content: "\2713"; }
+html.cgp-dash .cgp-dash-pinmenu__item[aria-checked="true"] { font-weight: 600; }
+html.cgp-dash .cgp-dash-pinmenu__item:hover,
+html.cgp-dash .cgp-dash-pinmenu__item:focus { outline: none; background: var(--cgp-brand-wash); }
+html.cgp-dash .cgp-dash-pinmenu__note {
+  margin-top: 4px;
+  padding: 6px 8px 2px;
+  font-size: 11.5px;
+  color: var(--cgp-muted);
+  border-top: 1px solid #e8ebed;
+}

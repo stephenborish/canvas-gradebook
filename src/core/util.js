@@ -183,6 +183,17 @@
     // extras
     courseSwitcher: true,
     studentSearch: true,
+    // Canvas's dashboard (dashboard/dashboard.js): a Find a student box at
+    // the top, and - with a class calendar connected (courseCalendarUrl) -
+    // the course cards in the order the day's classes meet (off until the
+    // teacher turns it on: Class Schedule tab). Without a calendar the cards
+    // are left exactly as Canvas draws them.
+    dashboardStudentSearch: true,
+    dashboardClassOrder: false,
+    // Cards that keep their place whatever the calendar says (a study hall,
+    // a homework block): [{origin, courseId, at: 'first'|'last', name}],
+    // set from the card's own clock/lock button on the dashboard.
+    dashboardPins: [],
     // Clicking a student's name opens their overview (missing and late work,
     // averages, trend, Canvas activity) instead of Canvas's context card.
     studentInsights: true,
@@ -196,6 +207,11 @@
     // DocViewer (the annotation tools over a submitted file): Free Draw and
     // Point annotations start in red (speedgrader/annotation-color.js).
     annotationDefaultRed: true,
+    // DocViewer: Fit page / Fit width beside its zoom (for files whose pages
+    // it will not zoom out far enough), a bigger comment box that Ctrl/Cmd+
+    // Enter saves, and C for the Point (comment) tool
+    // (speedgrader/docviewer-tools.js, speedgrader/doc-zoom.js).
+    docViewerTools: true,
     // Class schedule beside Canvas's Assign To date and time boxes, read from
     // the teacher's own calendar (a Google Calendar's iCal address, or any
     // .ics feed): pick a class on a day and its start (or end) time - and the
@@ -546,6 +562,10 @@
         out[k] = v === 'end' ? 'end' : 'start';
         return;
       }
+      if (k === 'dashboardPins') {
+        out[k] = cleanDashboardPins(v);
+        return;
+      }
       if (k === 'sectionGroups') {
         out[k] = cleanSectionGroups(v);
         return;
@@ -649,6 +669,30 @@
     return out;
   }
   CGP.cleanSectionGroups = cleanSectionGroups;
+
+  /* Dashboard cards locked first or last (dashboard/dashboard.js): one
+   * entry per course on one Canvas, the latest choice winning. */
+  var MAX_DASHBOARD_PINS = 60;
+
+  function cleanDashboardPins(v) {
+    if (!Array.isArray(v)) return [];
+    var seen = Object.create(null);
+    var out = [];
+    v.forEach(function (p) {
+      if (!p || typeof p !== 'object') return;
+      var origin = String(p.origin || '').trim().toLowerCase().replace(/\/+$/, '');
+      if (!/^https?:\/\/[a-z0-9.-]+(:\d+)?$/.test(origin)) return;
+      var id = String(p.courseId == null ? '' : p.courseId).trim();
+      if (!/^\d+$/.test(id) || (p.at !== 'first' && p.at !== 'last')) return;
+      if (seen[origin + '|' + id] || out.length >= MAX_DASHBOARD_PINS) return;
+      seen[origin + '|' + id] = true;
+      var pin = { origin: origin, courseId: id, at: p.at };
+      if (p.name) pin.name = String(p.name).replace(/\s+/g, ' ').trim().slice(0, 60);
+      out.push(pin);
+    });
+    return out;
+  }
+  CGP.cleanDashboardPins = cleanDashboardPins;
 
   /* Make groups' remembered choices. A saved format is a name template
    * ("Lab {A}") or a list of names; at most MAX_GROUP_FORMATS, no repeats. */

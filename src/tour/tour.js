@@ -1194,8 +1194,9 @@
     setTimeout(function () { self.unmount(); }, 4800);
   };
 
-  /* how: 'done' (finished, or the welcome card closed) or 'skipped' (this
-   * tutorial only: the others are still offered). */
+  /* how: 'done' (finished, or the welcome card closed) or 'skipped'. The
+   * welcome card closed without picking a tutorial, or a tutorial left
+   * part-way, turns the offers off for good (TourState.dismiss / finish). */
   Tour.prototype.end = function (how) {
     if (!this.active) return;
     var shown = this.shown;
@@ -1203,14 +1204,17 @@
     this.endedHere = true;
     this.detach();
     if (shown && shown.leave) { try { shown.leave(this); } catch (e) { /* ignore */ } }
-    if (this.welcome) { if (this.state.welcomeSeen) this.state.welcomeSeen(); }
+    if (this.welcome) {
+      if (this.chosen) { if (this.state.welcomeSeen) this.state.welcomeSeen(); }
+      else if (this.state.dismiss) this.state.dismiss();
+    }
     else if (this.section && this.state.finish) this.state.finish(this.section, how === 'done' ? 'done' : 'skipped');
     // Over: another tutorial may start now, while this one's closing note shows.
     if (CGP.tourInstance === this) CGP.tourInstance = null;
     var self = this;
     this.exit();
     if (this.welcome) this.flash('Tutorials are in Gradebook+ settings', 'Click the Gradebook+ icon in Chrome’s toolbar');
-    else if (how === 'skipped') this.flash('Skipped “' + sectionInfo(this.section).title + '”', 'Your other tutorials are still available');
+    else if (how === 'skipped') this.flash('Tutorials are in Gradebook+ settings', 'They won’t pop up again on their own');
     else {
       this.pill.classList.remove('is-on');
       setTimeout(function () { self.unmount(); }, 900);
@@ -1235,7 +1239,8 @@
 
   /* The small card in the corner offering one tutorial (or, before the
    * welcome card has been seen, the welcome card on the gradebook). Its X
-   * hides it for this tab's visit; Skip hides that tutorial only. */
+   * and "No thanks" both turn tutorials down: none is offered again on its
+   * own (TourState.dismiss), whatever a later version adds. */
   function offerCopy(d) {
     if (d.section === 'welcome') {
       return { label: 'Gradebook+', title: 'New to Gradebook+?', body: 'Take a one-minute walkthrough on your own gradebook.' };
@@ -1258,10 +1263,10 @@
     card.setAttribute('aria-labelledby', 'cgp-invite-title');
     card.innerHTML = '<div class="card__in">' +
       '<div class="brand"><span class="brand__mark">' + MARK + '</span><span class="label">' + copy.label + '</span>' +
-      '<button class="x" type="button" data-act="later" aria-label="Not now" title="Not now">' + X_ICON + '</button></div>' +
+      '<button class="x" type="button" data-act="skip" aria-label="No thanks" title="No thanks">' + X_ICON + '</button></div>' +
       '<h2 id="cgp-invite-title">' + copy.title + '</h2>' +
       '<p>' + copy.body + '</p>' +
-      '<div class="foot"><button class="btn btn--ghost" type="button" data-act="skip">' + (d.section === 'welcome' ? 'No thanks' : 'Skip this one') + '</button>' +
+      '<div class="foot"><button class="btn btn--ghost" type="button" data-act="skip">' + 'No thanks' + '</button>' +
       '<button class="btn btn--primary" type="button" data-act="go">Show me</button></div></div>';
     layer.appendChild(card);
     root.appendChild(layer);
@@ -1291,16 +1296,10 @@
           });
         }
       } else if (act === 'skip') {
-        if (d.section === 'welcome') {
-          // "No thanks" to the welcome card: it is not shown again, and each
-          // tutorial is still offered on its own page later.
-          state.welcomeSeen();
-          S().snooze('welcome');
-        } else {
-          state.finish(d.section, 'skipped');
-        }
-        close();
-      } else {
+        // X or "No thanks": no tutorial is offered on its own again. One
+        // offered because it was part-way (or asked for) is closed too.
+        if (d.section === 'welcome') state.dismiss();
+        else state.finish(d.section, 'skipped');
         S().snooze(d.section);
         close();
       }

@@ -1369,6 +1369,19 @@ html.cgp-on .slick-row.active > .slick-cell:not(.active) {
 html.cgp-on .slick-row.active > .slick-cell:not(.active):not(.primary-column) {
   border-bottom-color: var(--cgp-hairline) !important;
 }
+/* Canvas lines the active COLUMN in blue the same way: a rule down the left
+ * of every cell in it and across the top of its header (its right-hand rule
+ * is already the grey column rule above), so selecting any cell drew a thin
+ * blue line the full height of the grid. Cells and headers have no left or
+ * top rule of their own, so these are cleared everywhere; the active cell
+ * keeps Canvas's border, under the ring. */
+html.cgp-on .slick-row > .slick-cell:not(.active),
+html.cgp-on .slick-header-column {
+  border-left-color: transparent !important;
+}
+html.cgp-on .slick-header-column {
+  border-top-color: transparent !important;
+}
 
 /* ------------------------------------------------------- the grade editor */
 

@@ -925,6 +925,7 @@
     renderSectionGroups(values.sectionGroups);
     currentRosterPrefs = values.rosterPrefs;
     currentGroupPrefs = values.groupPrefs;
+    currentDashboardPins = values.dashboardPins;
   }
 
   /* Total thresholds: one row per rule, "At or below [72.4] % get [Alert] [Red-orange]".
@@ -1073,6 +1074,8 @@
   // Make groups' remembered choices and saved name formats: changed only from
   // the People page, carried through a save here untouched.
   var currentGroupPrefs = null;
+  // Dashboard cards locked first/last: set on the dashboard, kept here.
+  var currentDashboardPins = null;
 
   /* Linked sections are edited from Copy to sections in Canvas, where the
    * course list is; here they are listed, and can be unlinked. They are not
@@ -1139,6 +1142,7 @@
     patch.sectionGroups = currentGroups;
     if (currentRosterPrefs) patch.rosterPrefs = currentRosterPrefs;
     if (currentGroupPrefs) patch.groupPrefs = currentGroupPrefs;
+    if (currentDashboardPins) patch.dashboardPins = currentDashboardPins;
     return CGP.sanitizeSettings(patch);
   }
 
@@ -1527,6 +1531,7 @@
     // A backup from before linked sections existed has none: the ones this
     // computer has are kept rather than wiped.
     if (!Array.isArray(raw.sectionGroups)) raw = Object.assign({}, raw, { sectionGroups: currentGroups });
+    if (!Array.isArray(raw.dashboardPins) && currentDashboardPins) raw = Object.assign({}, raw, { dashboardPins: currentDashboardPins });
     var values = CGP.sanitizeSettings(raw);
     var rawSnippets = Array.isArray(raw.snippets) ? raw.snippets.map(function (s) {
       return { trigger: String((s && s.trigger) || '').replace(/^\/+/, '').trim(), text: String((s && s.text) || '') };

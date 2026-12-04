@@ -41,6 +41,11 @@
     // Off the gradebook (Assignments, Modules, a course's home...), picking a
     // student always loads their gradebook, this course's included.
     this.isGradebookPage = ctx.isGradebookPage !== false;
+    // Inline (mountInline): a search box that sits in the page itself - the
+    // dashboard's - with the results dropping down under it, instead of a
+    // breadcrumb button opening a menu with its own box.
+    this.inline = false;
+    this.inlineInput = null;
     this.menu = null;
     this.toggle = null;
     this.index = null;        // [{userId, name, sortName, courseId, courseName, term}]
@@ -143,15 +148,68 @@
     return !!(el && el.classList && el.classList.contains('cgp-crumb-toggle') && !el.classList.contains('cgp-find-student'));
   }
 
+  /* A search box in the page (the dashboard's), built here and returned for
+   * the caller to place. Rosters are still read only once the box is first
+   * used (focus), never when it is drawn. */
+  P.mountInline = function (opts) {
+    opts = opts || {};
+    var self = this;
+    this.inline = true;
+    var wrap = document.createElement('div');
+    wrap.className = 'cgp-dash-search';
+    wrap.setAttribute('role', 'search');
+    wrap.innerHTML =
+      '<svg class="cgp-dash-search__glyph" viewBox="0 0 16 16" aria-hidden="true" focusable="false">' +
+      '<circle cx="7" cy="7" r="4.6" fill="none" stroke="currentColor" stroke-width="1.7"/>' +
+      '<path d="M10.4 10.4 14 14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>';
+    var input = document.createElement('input');
+    input.className = 'cgp-dash-search__input';
+    input.setAttribute('type', 'text');
+    input.setAttribute('role', 'combobox');
+    input.setAttribute('aria-autocomplete', 'list');
+    input.setAttribute('aria-expanded', 'false');
+    input.setAttribute('autocomplete', 'off');
+    input.setAttribute('spellcheck', 'false');
+    input.setAttribute('placeholder', opts.placeholder || 'Find a student in any of your classes\u2026');
+    input.setAttribute('aria-label', opts.label || 'Find a student in any course you teach');
+    wrap.appendChild(input);
+    this.toggle = wrap;
+    this.inlineInput = input;
+    input.addEventListener('focus', function () { if (!self.isOpen()) self.open(); });
+    input.addEventListener('input', function () {
+      self.query = input.value;
+      self.activeIndex = 0;
+      if (!self.isOpen()) self.open(); else self.paintList();
+    });
+    input.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && !self.isOpen()) { input.blur(); return; }
+      if ((e.key === 'ArrowDown' || e.key === 'Enter') && !self.isOpen()) self.open();
+      self.onFilterKey(e);
+    }, false);
+    document.addEventListener('mousedown', function (e) {
+      if (!self.isOpen()) return;
+      if (self.menu.contains(e.target) || wrap.contains(e.target)) return;
+      self.close();
+    }, true);
+    // The box scrolls with the page; its results (a fixed menu) follow it.
+    var follow = function () { if (self.isOpen()) self.position(); };
+    window.addEventListener('scroll', follow, true);
+    window.addEventListener('resize', follow);
+    return wrap;
+  };
+
   P.isOpen = function () { return !!(this.menu && this.menu.classList.contains('cgp-course-menu--on')); };
 
   P.open = function () {
     var self = this;
     this.ensureMenu();
     this.menu.classList.add('cgp-course-menu--on');
-    if (this.toggle) this.toggle.setAttribute('aria-expanded', 'true');
+    // Inline, the box itself (a combobox) carries it, not its wrapper.
+    if (this.toggle && !this.inline) this.toggle.setAttribute('aria-expanded', 'true');
+    if (this.inlineInput) this.inlineInput.setAttribute('aria-expanded', 'true');
     this.position();
     this.loadIndex();
+    if (this.inline) { this.paintList(); return; }
     var input = this.menu.querySelector('.cgp-course-menu__filter');
     if (input) { input.value = ''; this.query = ''; this.activeIndex = 0; setTimeout(function () { input.focus(); }, 0); }
     this.paintList();
@@ -159,36 +217,50 @@
 
   P.close = function () {
     if (this.menu) this.menu.classList.remove('cgp-course-menu--on');
-    if (this.toggle) this.toggle.setAttribute('aria-expanded', 'false');
+    if (this.toggle && !this.inline) this.toggle.setAttribute('aria-expanded', 'false');
+    if (this.inlineInput) this.inlineInput.setAttribute('aria-expanded', 'false');
+  };
+
+  /* Arrow keys, Enter and Escape in the search box (the menu's own, or the
+   * inline one). */
+  P.onFilterKey = function (e) {
+    var items = this.matches();
+    if (e.key === 'ArrowDown') { e.preventDefault(); this.activeIndex = Math.min(items.length - 1, this.activeIndex + 1); this.paintList(); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); this.activeIndex = Math.max(0, this.activeIndex - 1); this.paintList(); }
+    else if (e.key === 'Enter') { e.preventDefault(); var pick = items[this.activeIndex]; if (pick) this.go(pick); }
+    else if (e.key === 'Escape') { e.preventDefault(); this.close(); }
+    e.stopPropagation();
   };
 
   P.ensureMenu = function () {
     if (this.menu && this.menu.isConnected) return this.menu;
     var el = document.createElement('div');
-    el.className = 'cgp-course-menu cgp-student-menu';
-    el.innerHTML =
-      '<input class="cgp-course-menu__filter" type="text" placeholder="Type a student\u2019s name\u2026" ' +
-      'aria-label="Find a student in any course you teach" autocomplete="off" spellcheck="false">' +
-      '<div class="cgp-course-menu__list" role="listbox" tabindex="-1"></div>';
+    el.className = 'cgp-course-menu cgp-student-menu' + (this.inline ? ' cgp-student-menu--inline' : '');
+    if (!this.inline) {
+      el.innerHTML = '<input class="cgp-course-menu__filter" type="text" placeholder="Type a student\u2019s name\u2026" ' +
+        'aria-label="Find a student in any course you teach" autocomplete="off" spellcheck="false">';
+    }
+    var listEl = document.createElement('div');
+    listEl.className = 'cgp-course-menu__list';
+    listEl.setAttribute('role', 'listbox');
+    listEl.setAttribute('tabindex', '-1');
+    el.appendChild(listEl);
     document.body.appendChild(el);
     this.menu = el;
 
     var self = this;
     var input = el.querySelector('.cgp-course-menu__filter');
-    input.addEventListener('input', function () {
-      self.query = input.value;
-      self.activeIndex = 0;
-      self.paintList();
-    });
-    input.addEventListener('keydown', function (e) {
-      var items = self.matches();
-      if (e.key === 'ArrowDown') { e.preventDefault(); self.activeIndex = Math.min(items.length - 1, self.activeIndex + 1); self.paintList(); }
-      else if (e.key === 'ArrowUp') { e.preventDefault(); self.activeIndex = Math.max(0, self.activeIndex - 1); self.paintList(); }
-      else if (e.key === 'Enter') { e.preventDefault(); var pick = items[self.activeIndex]; if (pick) self.go(pick); }
-      else if (e.key === 'Escape') { e.preventDefault(); self.close(); }
-      e.stopPropagation();
-    }, false);
-    el.querySelector('.cgp-course-menu__list').addEventListener('click', function (e) {
+    if (input) {
+      input.addEventListener('input', function () {
+        self.query = input.value;
+        self.activeIndex = 0;
+        self.paintList();
+      });
+      input.addEventListener('keydown', function (e) { self.onFilterKey(e); }, false);
+    }
+    // A click on a result must not take the focus out of the inline box first.
+    el.addEventListener('mousedown', function (e) { if (self.inline) e.preventDefault(); });
+    listEl.addEventListener('click', function (e) {
       var row = e.target.closest ? e.target.closest('[data-hit]') : null;
       if (!row) return;
       var hit = self.matches()[Number(row.getAttribute('data-hit'))];
@@ -200,6 +272,12 @@
   P.position = function () {
     if (!this.toggle || !this.menu) return;
     var rect = this.toggle.getBoundingClientRect();
+    if (this.inline) {
+      this.menu.style.width = Math.round(rect.width) + 'px';
+      this.menu.style.left = Math.round(rect.left) + 'px';
+      this.menu.style.top = Math.round(rect.bottom + 4) + 'px';
+      return;
+    }
     var width = 380;
     this.menu.style.width = width + 'px';
     this.menu.style.left = Math.round(Math.min(Math.max(8, rect.left - 12), window.innerWidth - width - 12)) + 'px';

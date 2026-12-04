@@ -426,6 +426,15 @@
             </label>
             <input id="courseScheduleEnabled" type="checkbox" class="switch">
           </div>
+          <div class="setting">
+            <label class="setting__label" for="dashboardClassOrder">Order my Dashboard cards by when each class meets
+              <span class="hint">Off until you turn it on. Your first class of the day becomes the first card, then the next,
+                and each card shows when its class starts and ends. Classes you don't teach today go last, and you can lock
+                any card first or last by clicking its time. Uses the calendar connected below; with no calendar connected
+                the Dashboard stays as Canvas shows it. Canvas's own card order is not changed.</span>
+            </label>
+            <input id="dashboardClassOrder" type="checkbox" class="switch">
+          </div>
 
           <div class="schedule-connect">
             <div class="schedule-find" id="calendarFind">
@@ -533,6 +542,13 @@
             <input id="studentSearch" type="checkbox" class="switch">
           </div>
           <div class="setting">
+            <label class="setting__label" for="dashboardStudentSearch">Add a "Find a student" box to the top of the Dashboard
+              <span class="hint">The same search, on Canvas's Dashboard: type a name to find that student in any of your
+                classes and open their gradebook.</span>
+            </label>
+            <input id="dashboardStudentSearch" type="checkbox" class="switch">
+          </div>
+          <div class="setting">
             <label class="setting__label" for="studentInsights">Click a student's name to open their overview
               <span class="hint">Missing and late work, averages by category, how they compare to the class, and their
                 Canvas activity. Cmd/Ctrl-click a name to open Canvas's grades page instead.</span>
@@ -592,6 +608,14 @@
                 close the tab.</span>
             </label>
             <input id="annotationDefaultRed" type="checkbox" class="switch">
+          </div>
+          <div class="setting">
+            <label class="setting__label" for="docViewerTools">Easier controls when you read and mark up a student&rsquo;s file
+              <span class="hint"><strong>Fit page</strong> and <strong>Fit width</strong> beside the zoom buttons shrink a page
+                that won&rsquo;t zoom out far enough, and the next file opens the same way. The comment box is bigger,
+                Ctrl+Enter (&#8984;+Enter on a Mac) saves a comment, and pressing C picks the comment tool.</span>
+            </label>
+            <input id="docViewerTools" type="checkbox" class="switch">
           </div>
           <div class="setting">
             <label class="setting__label" for="prefetchAllAssignments">Load all assignment columns in the background, so their marks are ready</label>

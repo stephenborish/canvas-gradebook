@@ -387,6 +387,37 @@ teacher who doesn't use it never pays for it — a handful of courses at a time,
 memory for that page only**. They are lists of real students' names, and this extension does not
 write those to the device; open the search in a new tab and it reads them again.
 
+### The Dashboard: find a student, and your classes in the order they meet
+
+Canvas's Dashboard (its home page) gets two additions, each with its own switch: *Find a student*
+under **Course & Domains** (on by default) and *Order my Dashboard cards by when each class meets*
+under **Class Schedule** (off until the teacher turns it on):
+
+- **Find a student** — a search box in the *Dashboard* heading's row, on the title's line beside
+  Canvas's options (⋮) button. It is the same search as
+  the breadcrumb's *Find student*: type a name, and every class that student is in is listed; pick
+  one and that class's gradebook opens on their row. Rosters are read only once you click into the
+  box, and are never saved. Shown only to someone who teaches a course.
+- **Classes in the order they meet** — with a class calendar connected (see *Class schedule*
+  below), the course cards are put in the order today's classes meet: your first class is the first
+  card, then the next, and each card shows when its class starts and ends ("8:05 – 8:50 AM"). On a day with no classes (a weekend), the
+  next school day's order is used. A course you don't teach that day (an A/B rotation) goes to the
+  very end of the list, in the order it next meets, with that day and time on its card ("Tue 2:00
+  PM"); a course the calendar never names (an advisory, say) sits just before those, in Canvas's own
+  order. The order changes on its own as the day changes.
+- **Lock a card in place** — click a card's time to choose **Order by class time** (the default),
+  **Always first**, or **Always last**. A locked card keeps that place every day, whatever the
+  calendar says — useful for a homework block or study hall that is on the calendar before every
+  class but that you never open in Canvas. A locked card shows no time; point at it (or at any card
+  with no time) to get a small lock button that opens the same choices. The choice is saved with your
+  other Gradebook+ settings, so it follows you to other computers.
+
+With **no calendar connected, the cards are left exactly as Canvas shows them.** The new order is
+for display only: Canvas's own saved card order (the one dragging a card changes) is never
+touched, so switching this off or disconnecting the calendar puts Canvas's order straight back.
+Cards are matched to calendar events by name the same way the class schedule panel does ("AP Bio
+P1" is "AP Biology - P1"; section numbers must agree). A card nickname counts too.
+
 ### Compact, readable layout
 
 Assignment columns are narrowed to ~110px with two-line wrapped, centered titles and centered
@@ -622,21 +653,26 @@ skipping one never hides another.
 | Class schedule | options page (Class Schedule tab) | what it does in Assign To, then a guided calendar connection |
 
 - **After a fresh install** the first gradebook shows a welcome card listing all seven; the teacher
-  picks one or closes it. Closing it hides nothing.
-- **Each tutorial still unseen** is then offered with a small card in the corner of the page it runs
-  on, one at a time: **Show me**, **Skip this one** (that tutorial only), or `×` (not again in this
-  tab). The two that run on the options page are offered on the Canvas page they are about:
-  Comment snippets on the gradebook, Class schedule on the course home page. SpeedGrader itself never
-  shows a tutorial, since the teacher is mid-grading there.
+  picks one or closes it.
+- **While the teacher keeps watching**, each tutorial still unseen is offered with a small card in the
+  corner of the page it runs on, one at a time: **Show me** or **No thanks** (or `×`). The two that run
+  on the options page are offered on the Canvas page they are about: Comment snippets on the
+  gradebook, Class schedule on the course home page. SpeedGrader itself never shows a tutorial, since
+  the teacher is mid-grading there.
+- **Turning them down once is for good.** Closing the welcome card without picking a tutorial,
+  **No thanks** or `×` on an offer, or leaving a tutorial part-way (`Esc` or `×`) means no tutorial
+  is offered on its own again: not in another tab, not after an update, and not when a new version
+  adds a tutorial. They stay in the options page's **Tutorials** list.
 - The last card of each tutorial offers **Next:** the next unseen one.
-- In a tutorial, `←` / `→` move, and `Esc` or `×` skips **that tutorial only**. Stops marked
-  **Try it** let the click through; the card folds into a small pill until **Next**.
+- In a tutorial, `←` / `→` move. Stops marked **Try it** let the click through; the card folds into
+  a small pill until **Next**.
 - Progress is kept: a reload carries on from the same stop.
 - **Tutorials** in the options page's sidebar lists every tutorial with **Show me**, and **Show the
-  welcome card again** resets them all.
-- Updates never show a welcome card. A record from the old single tour keeps what it had finished;
-  the rest is offered again one at a time, since the old tour hid everything when any card closed.
-  An install from before the tour existed is offered nothing on its own.
+  welcome card again** resets them all and turns the offers back on.
+- Updates never show a welcome card or bring tutorials back. A record saved before this rule existed
+  counts as turned down once its welcome card was closed, and a record from the old single tour keeps
+  what it had finished and offers nothing more. An install from before the tour existed is offered
+  nothing on its own.
 - While a card is up on a Canvas page, keystrokes outside it are held back, so an `M` or a digit
   can never land in a grade cell behind it. SpeedGrader never shows any of it.
 - The words live in `src/tour/tour-content.js`, whose header has the writing rules: a plain title,
@@ -695,6 +731,23 @@ gradebook. The list is cached for 30 minutes.
 This isn't limited to the gradebook page - the same button is on every page inside a course
 (the course Home page, Assignments, Modules, Discussions, a single student's Grades, wherever
 Canvas draws that course's breadcrumb), so switching courses never means going back to the gradebook first.
+
+### Reading and marking up a student's file (DocViewer)
+
+When a student hands in a PDF or other document, SpeedGrader shows it in Canvas's DocViewer.
+Gradebook+ adds to it (turn it off with *Easier controls when you read and mark up a student's
+file* in Settings):
+
+- **Fit page** and **Fit width** buttons beside DocViewer's own zoom buttons. Fit page shows a
+  whole page, however large the PDF's pages are; Fit width fills the width. The choice is kept for
+  the next student's file until you click it again to turn it off or use DocViewer's own + / −.
+  It works by zooming the frame DocViewer is shown in (as zooming the browser out does), so marks
+  and comment pins still land where you click.
+- **A bigger comment box** for point comments, and **Ctrl+Enter** (⌘+Enter on a Mac) saves it.
+- **C** picks the comment (point) tool, so a comment is C, click, type, Ctrl+Enter.
+
+DocViewer's buttons are found by their labels; when one can't be found, that part simply
+doesn't appear and DocViewer is left as Canvas made it.
 
 ### SpeedGrader draft protection
 
@@ -1234,6 +1287,8 @@ src/core/group-builder.js         Make groups: name formats, group counts, rando
 src/groups/group-builder.js       Make groups: People page button, dialog, board, copy to classes
 src/speedgrader/content.js        comment draft autosave; live sync with the gradebook
 src/speedgrader/sidebar-layout.js the sidebar as Submission / Assessment / Comments cards
+src/speedgrader/doc-zoom.js       zooms DocViewer's frame for Fit page / Fit width (SpeedGrader page)
+src/speedgrader/docviewer-tools.js Fit buttons, bigger comment box, shortcuts (inside DocViewer)
 src/page/env-bridge.js            page context: ENV ids, column widths, Canvas's store and tray
 src/page/write-watch.js           page context: reports Canvas's own submission writes (ids only)
 src/live-relay.js                 service worker: relays change announcements between course tabs

@@ -612,6 +612,122 @@ suite('write safety: editing after a bulk entry', (test) => {
     a.eq(applied[0].length, 3, 'all three cells, the last one included');
   });
 
+  test('bulk Enter: the editor Canvas opens on the cell below follows the bulk grade, so it is not saved blank over it', async () => {
+    const G = loadGradebookDom();
+    domshim.install();
+    stubUi();
+    const F = domshim.FakeElement;
+    function gradeCell(studentId, rowIndex, value) {
+      const el = new F('div'); el.classList.add('slick-cell');
+      globalThis.document.body.appendChild(el);
+      const input = new F('input'); input.setAttribute('type', 'text');
+      input.select = () => {};
+      input.value = value;
+      el.appendChild(input);
+      return { el, input, info: { columnType: 'assignment', assignmentId: '50', studentId, el, rowIndex, colIndex: 1 } };
+    }
+    const first = gradeCell('10', 0, '');       // where the teacher started, editor open
+    const below = gradeCell('11', 1, '');       // the next selected cell down, ungraded
+    const recs = { '10': {}, '11': {}, '12': {} };
+    const listeners = [];
+    const model = {
+      ready: true,
+      on: (ev, cb) => { if (ev === 'cell') listeners.push(cb); },
+      cell: (aid, uid) => recs[uid],
+      assignment: () => ({ gradingType: 'points' }),
+      patchCell: (aid, uid, p) => {
+        Object.assign(recs[uid], p);
+        listeners.forEach((cb) => cb({ assignmentId: aid, userId: uid, record: recs[uid] }));
+      },
+      queueTotalRefresh: () => {},
+      refreshCell: () => Promise.resolve(null)
+    };
+    let active = first;
+    const applied = [];
+    let pending = '85';
+    const kb = new G.KeyboardGradingController({
+      adapter: {
+        cellInfo: (el) => [first, below].find((c) => c.el === el || c.input === el).info,
+        activeCellInfo: () => active.info,
+        activeCellEl: () => active.el,
+        editorInput: (el) => [first, below].find((c) => c.el === el).input,
+        setEditorValue: (el, v) => { el.value = v; },
+        // Canvas answers Enter in an editor by closing it and opening one on
+        // the row below, still holding that cell's old (blank) grade.
+        sendKey: (el, k) => {
+          kb.onKeyDown({ key: k, target: el, isTrusted: false });
+          if (k !== 'Enter' || el !== first.input) return;
+          kb.onFocusOut({ target: first.input });
+          active = below;
+          kb.onFocusIn({ target: below.input });
+        },
+        isEditableGradeCell: () => true
+      },
+      model,
+      writer: {
+        targetsFromTokens: (list) => ({ targets: list.map((t) => Object.assign({ parsed: CGP.gradeOps.parseToken(t.token) }, t)), invalid: [] }),
+        apply: (t) => {
+          applied.push(t);
+          // The writer's optimistic overlay, cell by cell.
+          t.forEach((x) => model.patchCell(x.assignmentId, x.userId, { pending: true, override: '85' }));
+          return Promise.resolve({ ok: t.length });
+        }
+      },
+      selection: {
+        size: () => 3,
+        targets: () => [{ assignmentId: '50', userId: '10' }, { assignmentId: '50', userId: '11' }, { assignmentId: '50', userId: '12' }],
+        get pending() { return pending; },
+        setPending(v) { pending = v; },
+        changedAt: 0
+      },
+      settings: { values: { bulkConfirmThreshold: 25 } },
+      requestPaint: () => {}
+    });
+    model.on('cell', kb.onModelCell.bind(kb));
+    kb.onFocusIn({ target: first.input });
+    kb.onKeyDown({
+      key: 'Enter', target: first.input, isTrusted: true, defaultPrevented: false,
+      metaKey: false, ctrlKey: false, altKey: false, shiftKey: false,
+      preventDefault() {}, stopImmediatePropagation() {}
+    });
+    await Promise.resolve();
+    a.eq(applied.length, 1);
+    a.eq(applied[0].length, 3, 'every selected cell written, the one below included');
+    a.eq(below.input.value, '85', 'the editor Canvas opened below now holds the bulk grade, not its stale blank');
+    // The teacher clicks away: closing that editor unchanged is not an edit,
+    // and what Canvas would commit from it is the bulk grade.
+    kb.onFocusOut({ target: below.input });
+    a.eq(applied.length, 1, 'nothing more written');
+    a.eq(recs['11'].override, '85', 'the cell keeps the bulk grade');
+  });
+
+  test('a grade the teacher is typing into an open editor is never replaced by a write landing on it', () => {
+    const h = setup({ grade: '', override: null });
+    h.input.value = '';
+    h.kb.onFocusIn({ target: h.input });
+    h.input.value = '7';                    // typed, not yet committed
+    h.kb.onModelCell({ assignmentId: '50', userId: '10', record: { override: '85' } });
+    a.eq(h.input.value, '7', 'the teacher’s own typing stands');
+  });
+
+  test('an open editor is left alone once its overlay is gone (Canvas’s store holds the grade)', () => {
+    const h = setup({ grade: '', override: null });
+    h.input.value = '';
+    h.kb.onFocusIn({ target: h.input });
+    h.kb.onModelCell({ assignmentId: '50', userId: '10', record: { override: null, grade: '85' } });
+    a.eq(h.input.value, '', 'nothing put in from a record with no overlay');
+  });
+
+  test('a write that is undone (it failed) puts the open editor back to what Canvas holds', () => {
+    const h = setup({ grade: '', override: null });
+    h.input.value = '';
+    h.kb.onFocusIn({ target: h.input });
+    h.kb.onModelCell({ assignmentId: '50', userId: '10', record: { override: '85' } });
+    a.eq(h.input.value, '85', 'the write shows in the open editor');
+    h.kb.onModelCell({ assignmentId: '50', userId: '10', record: null, restored: true });
+    a.eq(h.input.value, '', 'rolled back: Canvas’s own value again, so closing it saves nothing');
+  });
+
   test('the saved grade stays visible on Canvas’s active (selected, not editing) cell', () => {
     const css = fs.readFileSync(path.join(__dirname, '..', 'src', 'styles', 'gradebook.css'), 'utf8');
     a.ok(!/\.slick-cell\.active\s*>\s*\.cgp-val/.test(css), 'no rule hides the overlay just because the cell is active');

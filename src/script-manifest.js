@@ -76,11 +76,30 @@ export const GRADING_JS = [
   'src/gradebook/tray-layout.js',
   'src/speedgrader/comment-layout.js',
   'src/speedgrader/sidebar-layout.js',
+  'src/speedgrader/doc-zoom.js',
   'src/speedgrader/content.js'
 ];
 
 export const BOOT_JS = [
   'src/gradebook/content.js'
+];
+
+/* Canvas's dashboard (its root page, "/"): the class order and the student
+ * search box (dashboard/dashboard.js boots itself). Only what those need -
+ * none of the course-page tools. Mirrored in manifest.json. */
+export const DASHBOARD_JS = [
+  'src/core/util.js',
+  'src/core/canvas-api.js',
+  'src/core/course-calendar.js',
+  'src/core/ui.js',
+  'src/gradebook/course-switcher.js',
+  'src/gradebook/student-search.js',
+  'src/dashboard/class-order.js',
+  'src/dashboard/dashboard.js'
+];
+
+export const DASHBOARD_CSS = [
+  'src/styles/dashboard.css'
 ];
 
 /* The course page itself gets the groups above (and CONTENT_CSS, plus

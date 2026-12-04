@@ -1,0 +1,594 @@
+/* Gradebook+ - the Canvas dashboard.
+ *
+ * Two additions, each with its own setting (Course & Domains):
+ *
+ *  - Find a student (dashboardStudentSearch): a search box at the top of the
+ *    dashboard that finds a student in any course the teacher teaches and
+ *    opens that course's gradebook on their row - the breadcrumb's "Find
+ *    student" (gradebook/student-search.js), in the page itself. Shown only
+ *    to someone who teaches at least one course.
+ *
+ *  - Classes in the order they meet (dashboardClassOrder, off until the
+ *    teacher turns it on in the Class Schedule tab): with a class
+ *    calendar connected (options page, Class Schedule), the course cards are
+ *    put in the order the day's classes meet - first class first - and each
+ *    card the calendar names shows when it meets. The order is worked out by
+ *    dashboard/class-order.js.
+ *
+ *    A card can be locked in place - "Always first" or "Always last" - for a
+ *    course the calendar would otherwise put somewhere unhelpful every day (a
+ *    homework block, a study hall). The card's time is a button that offers
+ *    the choice; a locked card, or one with no time, shows only a lock
+ *    button when pointed at.
+ *    Saved as the dashboardPins setting, so it follows the teacher to other
+ *    computers.
+ *
+ * With no calendar connected - or the setting off - the cards are left
+ * exactly as Canvas drew them. The order is a display order only: the cards
+ * keep their place in the page (CSS `order`), and Canvas's own saved card
+ * order (the one dragging a card changes) is never touched, so turning this
+ * off - or disconnecting the calendar - puts Canvas's order straight back.
+ *
+ * Canvas draws the cards with React, late and sometimes more than once, so
+ * everything here is idempotent and re-applied when the cards change. */
+(function () {
+  'use strict';
+  var CGP = (globalThis.CGP = globalThis.CGP || {});
+  if (CGP.DashboardController) return;
+
+  var CAL_KEY = 'cgp.calendar';
+  var ZONE_KEY = 'cgp.canvasZone';
+  var REFRESH = 'cgp.calendar.refresh';
+  var STALE_MS = 6 * 60 * 60 * 1000;
+  var CARD = '.ic-DashboardCard';
+  // A day changes the order: looked at again this often (cheap, no request).
+  var TICK_MS = 5 * 60 * 1000;
+
+  function C() { return CGP.courseCalendar; }
+
+  /** Canvas's dashboard is its root page ("/", with any query). */
+  function isDashboardPath(path) {
+    return path === '/' || path === '';
+  }
+
+  function courseIdOf(card) {
+    var links = card.querySelectorAll('a[href*="/courses/"]');
+    for (var i = 0; i < links.length; i++) {
+      var m = /\/courses\/(\d+)(?:[/?#]|$)/.exec(links[i].getAttribute('href') || '');
+      if (m) return m[1];
+    }
+    return null;
+  }
+
+  function textOf(card, sel) {
+    var el = card.querySelector(sel);
+    return el ? String(el.textContent || '').replace(/\s+/g, ' ').trim() : '';
+  }
+
+  /* The element that is the cards' container's direct child for this card
+   * (the card itself, or a wrapper Canvas puts around it). */
+  function itemFor(card, container) {
+    var el = card;
+    while (el && el.parentElement !== container) el = el.parentElement;
+    return el;
+  }
+
+  function commonContainer(cards) {
+    var box = cards[0] && cards[0].parentElement;
+    while (box && !cards.every(function (c) { return box.contains(c); })) box = box.parentElement;
+    return box || null;
+  }
+
+  function DashboardController(ctx) {
+    this.settings = ctx.settings;
+    this.api = ctx.api;
+    this.now = ctx.now || function () { return Date.now(); };
+    this.courses = null;        // the teacher's own courses (names, codes), or [] once known
+    this.calendar = null;       // the stored calendar record
+    this.calendarLoaded = false;
+    this.tz = null;
+    this.search = null;
+    this.searchEl = null;
+    this.ordered = false;       // whether cards currently carry our order
+    this._refreshAsked = false;
+    this._observer = null;
+    this._applySoon = null;
+    this.pinMenu = null;        // the open "where this card goes" menu, if any
+  }
+
+  var P = DashboardController.prototype;
+
+  P.start = function () {
+    var self = this;
+    document.documentElement.classList.add('cgp-dash');
+    this._applySoon = CGP.util.debounce(function () { self.apply(); }, 120);
+    this.loadCourses();
+    this.loadCalendar();
+    this.loadZone();
+    try {
+      chrome.storage.onChanged.addListener(function (changes, area) {
+        if (area !== 'local') return;
+        if (changes[CAL_KEY]) { self.calendar = changes[CAL_KEY].newValue || null; self.apply(); }
+        if (changes[ZONE_KEY] && changes[ZONE_KEY].newValue && !self.tz) { self.tz = changes[ZONE_KEY].newValue; self.apply(); }
+      });
+    } catch (e) { /* storage events unavailable: the next page load catches up */ }
+    if (typeof MutationObserver === 'function') {
+      this._observer = new MutationObserver(function (records) {
+        for (var i = 0; i < records.length; i++) {
+          if (!isOurMutation(records[i])) { self._applySoon(); return; }
+        }
+      });
+      this._observer.observe(document.body, { childList: true, subtree: true });
+    }
+    var tick = setInterval(function () { self.apply(); }, TICK_MS);
+    if (tick && typeof tick.unref === 'function') tick.unref();   // Node (tests) only
+    this.apply();
+    CGP.diag.log('dashboard.ready');
+  };
+
+  function isOurNode(n) {
+    return !!(n && n.nodeType === 1 && ((n.className && /(^|\s)cgp-/.test(String(n.className))) ||
+      (n.closest && n.closest('.cgp-dash-search, .cgp-dash-time, .cgp-course-menu, .cgp-dash-pinmenu'))));
+  }
+  function isOurMutation(rec) {
+    if (isOurNode(rec.target)) return true;
+    var all = Array.prototype.slice.call(rec.addedNodes || []).concat(Array.prototype.slice.call(rec.removedNodes || []));
+    return all.length > 0 && all.every(function (n) { return n.nodeType !== 1 || isOurNode(n); });
+  }
+
+  /* ------------------------------------------------------------ data */
+
+  P.loadCourses = function () {
+    var self = this;
+    if (!CGP.teachingCourseList || !this.api) { this.courses = []; return; }
+    CGP.teachingCourseList(this.api).then(function (list) {
+      self.courses = list || [];
+      self.apply();
+    }, function () {
+      self.courses = [];
+      self.apply();
+    });
+  };
+
+  P.loadCalendar = function () {
+    var self = this;
+    try {
+      chrome.storage.local.get([CAL_KEY, ZONE_KEY]).then(function (got) {
+        self.calendar = (got && got[CAL_KEY]) || null;
+        if (got && got[ZONE_KEY] && C().validZone(got[ZONE_KEY])) self.tz = self.tz || got[ZONE_KEY];
+        self.calendarLoaded = true;
+        self.apply();
+      }, function () { self.calendarLoaded = true; self.apply(); });
+    } catch (e) { this.calendarLoaded = true; }
+  };
+
+  /* The teacher's Canvas time zone - what "today" and "8:05" mean on their
+   * dashboard - as the Class Schedule picker learns it. */
+  P.loadZone = function () {
+    var self = this;
+    if (!this.api || typeof this.api.profileTimeZone !== 'function') return;
+    this.api.profileTimeZone().then(function (z) {
+      if (!z || !C().validZone(z)) return;
+      var changed = z !== self.tz;
+      self.tz = z;
+      try { var put = {}; put[ZONE_KEY] = z; chrome.storage.local.set(put).catch(function () { /* next time */ }); } catch (e) { /* ignore */ }
+      if (changed) self.apply();
+    }, function () { /* the calendar's own zone */ });
+  };
+
+  /** The connected calendar's record, or null when none is connected (or
+   * what is stored is for an address that has since been replaced). */
+  P.connectedCalendar = function () {
+    var url = String(this.settings.values.courseCalendarUrl || '').trim();
+    if (!url) return null;
+    var rec = this.calendar;
+    if (!rec || !Array.isArray(rec.occ)) { this.askRefresh(url); return null; }
+    var want = C().normalizeUrl(url);
+    if (want && rec.url && rec.url !== want) { this.askRefresh(url); return null; }
+    if (this.now() - Number(rec.fetchedAt || 0) > STALE_MS) this.askRefresh(url);
+    return rec;
+  };
+
+  /* Once per page: the service worker reads the feed again; its answer
+   * lands in storage, and onChanged above re-applies. */
+  P.askRefresh = function (url) {
+    if (this._refreshAsked || !this.calendarLoaded) return;
+    this._refreshAsked = true;
+    try {
+      chrome.runtime.sendMessage({ type: REFRESH, url: url }, function () { void (chrome.runtime && chrome.runtime.lastError); });
+    } catch (e) { /* the extension was updated: the next page load asks */ }
+  };
+
+  P.zone = function (rec) {
+    return C().displayZone(rec, this.tz);
+  };
+
+  /* ------------------------------------------------------------ drawing */
+
+  P.apply = function () {
+    if (!isDashboardPath(location.pathname)) return;
+    this.applySearch();
+    this.applyOrder();
+  };
+
+  /* In the "Dashboard" heading's own row, between the title and Canvas's
+   * options (⋮) button, centred on the title's line. Should a Canvas build
+   * draw the heading without that row, under the heading instead. */
+  P.searchHost = function () {
+    var row = document.querySelector('.ic-Dashboard-header__layout');
+    if (row) {
+      var actions = null;
+      for (var i = 0; i < row.children.length; i++) {
+        if (row.children[i].classList && row.children[i].classList.contains('ic-Dashboard-header__actions')) { actions = row.children[i]; break; }
+      }
+      return { parent: row, before: actions, inRow: true };
+    }
+    var header = document.querySelector('#dashboard .ic-Dashboard-header, .ic-Dashboard-header');
+    if (header && header.parentElement) return { parent: header.parentElement, after: header, inRow: false };
+    var dash = document.getElementById('dashboard') || document.getElementById('content');
+    return dash ? { parent: dash, before: dash.firstElementChild || dash.children[0] || null, inRow: false } : null;
+  };
+
+  P.applySearch = function () {
+    var want = !!(this.settings.values.dashboardStudentSearch && CGP.StudentSearch && this.courses && this.courses.length);
+    if (!want) {
+      if (this.searchEl && this.searchEl.parentElement) this.searchEl.parentElement.removeChild(this.searchEl);
+      if (this.search) this.search.close();
+      return;
+    }
+    var host = this.searchHost();
+    if (!host) return;
+    if (!this.search) {
+      this.search = new CGP.StudentSearch({ api: this.api, courseId: '', settings: this.settings, isGradebookPage: false });
+      this.searchEl = this.search.mountInline({ placeholder: 'Find a student in any of your classes\u2026' });
+    }
+    var el = this.searchEl;
+    // Already in place? (Canvas can draw the heading's row after the box was
+    // first placed under it; it then moves up into the row.)
+    var placed = el.isConnected && el.parentElement === host.parent && (host.after
+      ? host.after.nextElementSibling === el
+      : (host.before ? el.nextElementSibling === host.before : true));
+    if (!placed) {
+      if (host.after) {
+        if (host.after.nextElementSibling) host.parent.insertBefore(el, host.after.nextElementSibling);
+        else host.parent.appendChild(el);
+      } else if (host.before && host.before !== el) {
+        host.parent.insertBefore(el, host.before);
+      } else {
+        host.parent.appendChild(el);
+      }
+    }
+    el.classList.toggle('cgp-dash-search--row', !!host.inRow);
+  };
+
+  /* The cards Canvas is showing, with what names each one: its title (a
+   * nickname, if the teacher gave one), its course code, and the course's
+   * own name and code from the teacher's course list. */
+  P.cards = function () {
+    var byId = Object.create(null);
+    (this.courses || []).forEach(function (c) { byId[String(c.id)] = c; });
+    var out = [];
+    var nodes = document.querySelectorAll(CARD);
+    for (var i = 0; i < nodes.length; i++) {
+      var id = courseIdOf(nodes[i]);
+      if (!id) continue;
+      var known = byId[id];
+      var names = [
+        textOf(nodes[i], '.ic-DashboardCard__header-title'),
+        textOf(nodes[i], '.ic-DashboardCard__header-subtitle'),
+        known && known.name, known && known.course_code
+      ].filter(function (n, k, all) { return n && all.indexOf(n) === k; });
+      out.push({ el: nodes[i], id: id, names: names });
+    }
+    return out;
+  };
+
+  /* ------------------------------------------------------------ locked cards */
+
+  function origin() {
+    var o = (typeof location !== 'undefined' && location.origin) || '';
+    return String(o).toLowerCase().replace(/\/+$/, '');
+  }
+
+  /** {courseId: 'first' | 'last'}: the cards locked in place on this Canvas. */
+  P.pins = function () {
+    var here = origin();
+    var out = Object.create(null);
+    (this.settings.values.dashboardPins || []).forEach(function (p) {
+      if (p && p.origin === here) out[String(p.courseId)] = p.at;
+    });
+    return out;
+  };
+
+  /* at: 'first', 'last', or anything else for "by class time" (no lock). */
+  P.setPin = function (courseId, at, name) {
+    var here = origin();
+    var id = String(courseId);
+    var next = (this.settings.values.dashboardPins || []).filter(function (p) {
+      return !(p && p.origin === here && String(p.courseId) === id);
+    });
+    if (at === 'first' || at === 'last') next.unshift({ origin: here, courseId: id, at: at, name: name || '' });
+    var self = this;
+    var settings = this.settings;
+    if (typeof settings.save === 'function') {
+      // The values change at once (a save updates them before it writes), so
+      // the card moves now; a refused write puts them back.
+      settings.save({ dashboardPins: next }).then(null, function () { self.apply(); });
+    } else {
+      settings.values = Object.assign({}, settings.values, { dashboardPins: next });
+    }
+    CGP.diag.bump('dashboard.pin.' + (at === 'first' || at === 'last' ? at : 'time'));
+    this.apply();
+  };
+
+  P.applyOrder = function () {
+    var cards = this.cards();
+    var rec = (this.settings.values.dashboardClassOrder && cards.length) ? this.connectedCalendar() : null;
+    if (!rec) { this.restore(); return; }
+    var tz = this.zone(rec);
+    var pins = this.pins();
+    var plan = CGP.classOrder.plan(rec.occ, cards, { tz: tz, now: this.now(), pins: pins });
+    var container = commonContainer(cards.map(function (c) { return c.el; }));
+    if (!container) { this.restore(); return; }
+    var display = '';
+    try { display = getComputedStyle(container).display || ''; } catch (e) { display = ''; }
+    // `order` works in a flex or grid container; Canvas's card box is one.
+    // Should a build lay the cards out some other way, the box is made a
+    // wrapping row (the cards keep their own size and margins).
+    if (!/flex|grid/.test(display)) container.classList.add('cgp-dash-reflow');
+    var rank = Object.create(null);
+    plan.order.forEach(function (id, i) { rank[id] = i; });
+    var self = this;
+    cards.forEach(function (c) {
+      var item = itemFor(c.el, container);
+      if (!item) return;
+      var want = String(rank[c.id] === undefined ? plan.order.length : rank[c.id]);
+      if (item.style.order !== want) item.style.order = want;
+      item.setAttribute('data-cgp-dash-order', want);
+      self.label(c, plan.slots[c.id] || null, plan, tz, pins[c.id] || null);
+    });
+    this.ordered = true;
+    CGP.diag.set('dashboardOrdered', Object.keys(plan.slots).length + '/' + cards.length);
+  };
+
+  /* Puts the cards back exactly as Canvas drew them. */
+  P.restore = function () {
+    var marked = document.querySelectorAll('[data-cgp-dash-order]');
+    for (var i = 0; i < marked.length; i++) {
+      marked[i].style.order = '';
+      marked[i].removeAttribute('data-cgp-dash-order');
+    }
+    var reflowed = document.querySelectorAll('.cgp-dash-reflow');
+    for (var r = 0; r < reflowed.length; r++) reflowed[r].classList.remove('cgp-dash-reflow');
+    var labels = document.querySelectorAll('.cgp-dash-time');
+    for (var l = 0; l < labels.length; l++) if (labels[l].parentElement) labels[l].parentElement.removeChild(labels[l]);
+    var held = document.querySelectorAll('.cgp-dash-anchor');
+    for (var h = 0; h < held.length; h++) held[h].classList.remove('cgp-dash-anchor');
+    var marks = document.querySelectorAll('.cgp-dash-card');
+    for (var k = 0; k < marks.length; k++) marks[k].classList.remove('cgp-dash-card');
+    this.closePinMenu(false);
+    this.ordered = false;
+  };
+
+  /** "8:05 – 8:50 AM" for a class on the day being ordered (with its
+   * weekday when that is not today), "Tue 8:05 AM" for a later day. */
+  P.timeText = function (slot, plan) {
+    var cal = C();
+    var clock = slot.offset === 0 && slot.end ? cal.formatRange(slot.start, slot.end) : cal.formatClock(slot.start);
+    if (slot.date === plan.today) return clock;
+    var wd = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][cal.weekday(slot.date)];
+    return wd + ' ' + clock;
+  };
+
+  var LOCK_SVG = '<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true" focusable="false">' +
+    '<path fill="currentColor" d="M8 1a3.5 3.5 0 0 0-3.5 3.5V6H4a1.5 1.5 0 0 0-1.5 1.5v6A1.5 1.5 0 0 0 4 15h8a1.5 1.5 0 0 0 1.5-1.5v-6A1.5 1.5 0 0 0 12 6h-.5V4.5A3.5 3.5 0 0 0 8 1Zm-2 5V4.5a2 2 0 1 1 4 0V6H6Z"/></svg>';
+  var CARET_SVG = '<svg viewBox="0 0 16 16" width="10" height="10" aria-hidden="true" focusable="false">' +
+    '<path fill="currentColor" d="M3.2 5.7a.75.75 0 0 1 1.06 0L8 9.44l3.74-3.74a.75.75 0 1 1 1.06 1.06l-4.27 4.27a.75.75 0 0 1-1.06 0L3.2 6.76a.75.75 0 0 1 0-1.06Z"/></svg>';
+
+  /* When the card's class meets, on its picture: the reason for its place.
+   * It is also the button that locks the card in place. A locked card, or
+   * one the calendar never names, shows no time: just a lock button when
+   * pointed at. */
+  P.label = function (card, slot, plan, tz, pin) {
+    var head = card.el.querySelector('.ic-DashboardCard__header') || card.el;
+    var tag = head.querySelector(':scope > .cgp-dash-time');
+    var cal = C();
+    var text = !pin && slot ? this.timeText(slot, plan) : '';
+    var about;
+    if (slot) {
+      var when = slot.date === plan.today ? 'today' : cal.formatDay(slot.date);
+      var range = slot.end ? cal.formatRange(slot.start, slot.end) : cal.formatClock(slot.start);
+      about = (slot.offset === 0 ? 'Meets ' : 'Next meets ') + when + ', ' + range +
+        ' (' + slot.title + ', from your class calendar' + (tz ? ', ' + cal.zoneName(tz, this.now()) : '') + ')';
+    } else {
+      about = 'Not on your class calendar';
+    }
+    var title = pin
+      ? (pin === 'first' ? 'Locked first' : 'Locked last') + ', whatever the time. ' + about + '. Click to change.'
+      : about + '. Click to lock this card first or last.';
+    if (!tag) {
+      tag = document.createElement('button');
+      tag.type = 'button';
+      tag.className = 'cgp-dash-time';
+      tag.setAttribute('aria-haspopup', 'menu');
+      tag.setAttribute('aria-expanded', 'false');
+      tag.setAttribute('draggable', 'false');
+      var icon = document.createElement('span');
+      icon.className = 'cgp-dash-time__lock';
+      icon.innerHTML = LOCK_SVG;
+      var words = document.createElement('span');
+      words.className = 'cgp-dash-time__text';
+      var caret = document.createElement('span');
+      caret.className = 'cgp-dash-time__caret';
+      caret.innerHTML = CARET_SVG;
+      tag.appendChild(icon);
+      tag.appendChild(words);
+      tag.appendChild(caret);
+      this.wireTag(tag);
+      var pos = '';
+      try { pos = getComputedStyle(head).position; } catch (e) { pos = ''; }
+      if (!pos || pos === 'static') head.classList.add('cgp-dash-anchor');
+      head.appendChild(tag);
+    }
+    if (!card.el.classList.contains('cgp-dash-card')) card.el.classList.add('cgp-dash-card');
+    tag.setAttribute('data-cgp-course', card.id);
+    tag.setAttribute('data-cgp-name', card.names[0] || '');
+    tag.classList.toggle('cgp-dash-time--later', !pin && !!slot && (slot.offset > 0 || slot.date !== plan.today));
+    tag.classList.toggle('cgp-dash-time--pinned', !!pin);
+    tag.classList.toggle('cgp-dash-time--idle', !text);
+    var words = tag.querySelector('.cgp-dash-time__text');
+    if (words && words.textContent !== text) words.textContent = text;
+    if (tag.title !== title) tag.title = title;
+    tag.setAttribute('aria-label', (text ? text + '. ' : '') + title);
+  };
+
+  /* The card is a link (and can be dragged): a press on the button must
+   * reach neither. */
+  P.wireTag = function (tag) {
+    var self = this;
+    var swallow = function (e) { e.stopPropagation(); };
+    ['mousedown', 'pointerdown', 'mouseup', 'pointerup', 'touchstart'].forEach(function (t) { tag.addEventListener(t, swallow); });
+    tag.addEventListener('keydown', function (e) {
+      e.stopPropagation();
+      if (e.key === 'ArrowDown') { e.preventDefault(); self.openPinMenu(tag); }
+    });
+    tag.addEventListener('click', function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (self.pinMenu && self.pinMenu.anchor === tag) self.closePinMenu(true);
+      else self.openPinMenu(tag);
+    });
+  };
+
+  var PIN_CHOICES = [
+    { at: 'time', label: 'Order by class time' },
+    { at: 'first', label: 'Always first' },
+    { at: 'last', label: 'Always last' }
+  ];
+
+  /* "Where this card goes": by class time, always first, always last. */
+  P.openPinMenu = function (tag) {
+    this.closePinMenu(false);
+    var self = this;
+    var id = tag.getAttribute('data-cgp-course');
+    var name = tag.getAttribute('data-cgp-name') || '';
+    var current = this.pins()[id] || 'time';
+    var menu = document.createElement('div');
+    menu.className = 'cgp-dash-pinmenu';
+    menu.setAttribute('role', 'menu');
+    menu.setAttribute('aria-label', 'Where ' + (name || 'this card') + ' goes on your dashboard');
+    if (name) {
+      var head = document.createElement('div');
+      head.className = 'cgp-dash-pinmenu__head';
+      head.textContent = name;
+      menu.appendChild(head);
+    }
+    var items = PIN_CHOICES.map(function (c) {
+      var item = document.createElement('button');
+      item.type = 'button';
+      item.className = 'cgp-dash-pinmenu__item';
+      item.setAttribute('role', 'menuitemradio');
+      item.setAttribute('aria-checked', c.at === current ? 'true' : 'false');
+      item.setAttribute('tabindex', '-1');
+      item.setAttribute('data-at', c.at);
+      item.textContent = c.label;
+      item.addEventListener('click', function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        self.closePinMenu(true);
+        if (c.at !== current) self.setPin(id, c.at, name);
+      });
+      menu.appendChild(item);
+      return item;
+    });
+    var note = document.createElement('div');
+    note.className = 'cgp-dash-pinmenu__note';
+    note.textContent = 'Locked cards keep their place every day.';
+    menu.appendChild(note);
+    menu.addEventListener('mousedown', function (e) { e.stopPropagation(); });
+    menu.addEventListener('keydown', function (e) {
+      var at = items.indexOf(document.activeElement);
+      var go = function (i) { items[(i + items.length) % items.length].focus(); };
+      if (e.key === 'ArrowDown') { e.preventDefault(); go(at + 1); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); go(at < 0 ? -1 : at - 1); }
+      else if (e.key === 'Home') { e.preventDefault(); go(0); }
+      else if (e.key === 'End') { e.preventDefault(); go(-1); }
+      else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); self.closePinMenu(true); }
+      else if (e.key === 'Tab') { self.closePinMenu(false); }
+    });
+    document.body.appendChild(menu);
+    tag.setAttribute('aria-expanded', 'true');
+    var away = function (e) {
+      if (!self.pinMenu) return;
+      if (menu.contains(e.target) || tag.contains(e.target)) return;
+      self.closePinMenu(false);
+    };
+    var gone = function () { self.closePinMenu(false); };
+    document.addEventListener('mousedown', away, true);
+    window.addEventListener('resize', gone);
+    window.addEventListener('scroll', gone, true);
+    this.pinMenu = {
+      el: menu, anchor: tag,
+      off: function () {
+        document.removeEventListener('mousedown', away, true);
+        if (window.removeEventListener) {
+          window.removeEventListener('resize', gone);
+          window.removeEventListener('scroll', gone, true);
+        }
+      }
+    };
+    this.placePinMenu();
+    var checked = items.filter(function (i) { return i.getAttribute('aria-checked') === 'true'; })[0] || items[0];
+    checked.focus();
+  };
+
+  /* Under the button, kept on screen. */
+  P.placePinMenu = function () {
+    var m = this.pinMenu;
+    if (!m) return;
+    var r = m.anchor.getBoundingClientRect();
+    var w = m.el.offsetWidth || 220;
+    var h = m.el.offsetHeight || 150;
+    var vw = window.innerWidth || 1024;
+    var vh = window.innerHeight || 768;
+    var left = Math.max(8, Math.min(r.left, vw - w - 8));
+    var top = r.bottom + 6;
+    if (top + h > vh - 8 && r.top - h - 6 > 8) top = r.top - h - 6;
+    m.el.style.left = Math.round(left) + 'px';
+    m.el.style.top = Math.round(top) + 'px';
+  };
+
+  P.closePinMenu = function (refocus) {
+    var m = this.pinMenu;
+    if (!m) return;
+    this.pinMenu = null;
+    m.off();
+    if (m.el.parentElement) m.el.parentElement.removeChild(m.el);
+    m.anchor.setAttribute('aria-expanded', 'false');
+    if (refocus && m.anchor.isConnected !== false) m.anchor.focus();
+  };
+
+  CGP.DashboardController = DashboardController;
+  CGP.dashboardInternals = { isDashboardPath: isDashboardPath, courseIdOf: courseIdOf, commonContainer: commonContainer };
+
+  /* ------------------------------------------------------------ boot */
+
+  function boot() {
+    if (typeof window === 'undefined' || window.self !== window.top) return;
+    if (!isDashboardPath(location.pathname)) return;
+    if (!CGP.settings || !CGP.CanvasApi || !CGP.classOrder || !C()) return;
+    CGP.settings.load().then(function () {
+      var ctrl = new DashboardController({ settings: CGP.settings, api: new CGP.CanvasApi() });
+      CGP.dashboard = ctrl;
+      ctrl.start();
+      CGP.settings.onChange(function () { ctrl.apply(); });
+    }).catch(function (e) {
+      CGP.diag.error('dashboard.startFailed', { message: String(e && e.message) });
+    });
+  }
+
+  if (typeof document !== 'undefined' && typeof location !== 'undefined' && !globalThis.__cgpNoBoot) {
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot, { once: true });
+    else boot();
+  }
+})();

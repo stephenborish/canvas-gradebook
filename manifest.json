@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Gradebook+",
-  "version": "1.38.1",
+  "version": "1.39.0",
   "author": "stephenborish",
   "description": "Grade faster in Canvas: see your feedback at a glance, grade like a spreadsheet, post grades in one click, pick due times by class.",
   "minimum_chrome_version": "116",
@@ -137,6 +137,7 @@
         "src/gradebook/tray-layout.js",
         "src/speedgrader/comment-layout.js",
         "src/speedgrader/sidebar-layout.js",
+        "src/speedgrader/doc-zoom.js",
         "src/speedgrader/content.js"
       ],
       "css": [
@@ -150,6 +151,26 @@
       ],
       "js": [
         "src/gradebook/content.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "*://*.instructure.com/",
+        "*://*.instructure.com/?*"
+      ],
+      "js": [
+        "src/core/util.js",
+        "src/core/canvas-api.js",
+        "src/core/course-calendar.js",
+        "src/core/ui.js",
+        "src/gradebook/course-switcher.js",
+        "src/gradebook/student-search.js",
+        "src/dashboard/class-order.js",
+        "src/dashboard/dashboard.js"
+      ],
+      "css": [
+        "src/styles/dashboard.css"
       ],
       "run_at": "document_idle"
     },
@@ -170,7 +191,8 @@
       ],
       "js": [
         "src/core/util.js",
-        "src/speedgrader/annotation-color.js"
+        "src/speedgrader/annotation-color.js",
+        "src/speedgrader/docviewer-tools.js"
       ],
       "run_at": "document_idle",
       "all_frames": true

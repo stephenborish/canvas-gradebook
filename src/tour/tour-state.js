@@ -8,20 +8,25 @@
  * A fresh install (background.js; never an update) writes a record with the
  * welcome card due and every tutorial new. The welcome card lists them all on
  * the first gradebook visit. After that each tutorial still new is offered
- * with a small card in the corner of the page it runs on, one at a time,
- * until the teacher watches it or presses Skip on it. Closing that card with
- * its X only hides it for the rest of this browser tab's visit.
+ * with a small card in the corner of the page it runs on, one at a time -
+ * but only until the teacher turns tutorials down once: closing the welcome
+ * card without picking one, closing or declining an offer, or leaving a
+ * tutorial part-way sets `offers: 'off'`, and nothing is offered on its own
+ * again, ever - not after an update, not when a new tutorial is added. Only
+ * finishing tutorials keeps them coming. A tutorial left part-way by a
+ * reload, and one asked for from the options page, still run.
  *
  * chrome.storage.local, not .sync: an install on a second computer is a new
  * install, but Chrome sync would carry "already seen" over from the first.
  *
  * The options page's Tutorials list can start any tutorial again.
  *
- * Older records (one tour with a single pending flag) are read through
- * normalize(): what the teacher had finished stays finished; everything else
- * is offered again, one tutorial at a time - the old tour hid every part as
- * soon as any card was closed. An install from before the tour existed (no
- * record) is never offered anything on its own.
+ * Older records are read through normalize() and never bring tutorials
+ * back: a record from the old single tour, or one from before `offers`
+ * existed whose welcome card was already closed, reads as offers 'off' (the
+ * teacher has been through the welcome card once; an update must not start
+ * it over). An install from before the tour existed (no record) is never
+ * offered anything on its own either.
  *
  * This file is the one definition of that record. background.js imports it
  * (it is safe to run as a module: it only adds CGP.TourState to globalThis),
@@ -74,7 +79,7 @@
 
   /* A fresh install's record. */
   TourState.installed = function (now) {
-    return { flow: TourState.FLOW, welcome: 'due', sections: {}, active: null, requested: null, installedAt: now || Date.now() };
+    return { flow: TourState.FLOW, welcome: 'due', offers: 'on', sections: {}, active: null, requested: null, installedAt: now || Date.now() };
   };
 
   /* The message a course page sends to have the tour injected. */
@@ -103,16 +108,20 @@
   TourState.normalize = function (raw) {
     var v = raw && typeof raw === 'object' ? raw : {};
     if (v.flow === TourState.FLOW) {
+      var welcome = v.welcome === 'due' ? 'due' : 'seen';
       return {
         flow: TourState.FLOW,
-        welcome: v.welcome === 'due' ? 'due' : 'seen',
+        welcome: welcome,
+        // Saved before `offers` existed: on only while the welcome card is
+        // still due. Once it was closed, the teacher had their offer.
+        offers: v.offers === 'on' || v.offers === 'off' ? v.offers : (welcome === 'due' ? 'on' : 'off'),
         sections: v.sections && typeof v.sections === 'object' ? v.sections : {},
         active: v.active && TourState.section(v.active.section) ? v.active : null,
         requested: TourState.section(v.requested) ? v.requested : null,
         installedAt: v.installedAt
       };
     }
-    var out = { flow: TourState.FLOW, welcome: 'seen', sections: {}, active: null, requested: null, installedAt: v.installedAt };
+    var out = { flow: TourState.FLOW, welcome: 'seen', offers: 'off', sections: {}, active: null, requested: null, installedAt: v.installedAt };
     // No record at all: installed before the tour existed. Nothing is offered
     // on its own; the options page's Tutorials list still has every one.
     if (!Object.keys(v).length) {
@@ -127,7 +136,7 @@
     if (v.pending === true) {
       var sec = OLD_STOPS[v.stop];
       if (sec) out.active = { section: sec, stop: v.stop };
-      else if (!v.stop && !(v.chapter === 'classes')) out.welcome = 'due';
+      else if (!v.stop && !(v.chapter === 'classes')) { out.welcome = 'due'; out.offers = 'on'; }
       else if (v.chapter === 'classes') out.requested = 'classes';
     }
     return out;
@@ -197,9 +206,16 @@
     return this.read();
   };
 
-  /* The welcome card was shown and closed (or a tutorial was picked from it). */
+  /* A tutorial was picked from the welcome card: offers carry on. */
   TourState.prototype.welcomeSeen = function () {
     return this.update(function (v) { v.welcome = 'seen'; });
+  };
+
+  /* The teacher turned tutorials down (closed the welcome card or an offer,
+   * or left a tutorial part-way): nothing is offered on its own again. The
+   * options page's Tutorials list still has every one. */
+  TourState.prototype.dismiss = function () {
+    return this.update(function (v) { v.welcome = 'seen'; v.offers = 'off'; });
   };
 
   /* A tutorial started (from the welcome card, its offer, or the options page). */
@@ -215,10 +231,11 @@
     return this.update(function (v) { if (v.active) v.active = { section: v.active.section, stop: stop || null }; });
   };
 
-  /* Finished ('done') or skipped: that tutorial only. */
+  /* Finished ('done') or skipped. Skipping one turns the offers off too. */
   TourState.prototype.finish = function (id, how) {
     return this.update(function (v) {
       v.sections[id] = how === 'done' ? 'done' : 'skipped';
+      if (how !== 'done') v.offers = 'off';
       if (v.active && v.active.section === id) v.active = null;
       if (v.requested === id) v.requested = null;
     });
@@ -235,6 +252,7 @@
       } else {
         v.sections = {};
         v.welcome = 'due';
+        v.offers = 'on';
         v.active = null;
         v.requested = null;
       }
@@ -297,6 +315,8 @@
       if (here(v.active.section)) return { kind: 'tour', section: v.active.section, stop: v.active.stop };
       if (!asleep(v.active.section)) return { kind: 'offer', section: v.active.section, resume: true };
     }
+    // Turned down once: nothing more on its own.
+    if (v.offers === 'off') return null;
     if (v.welcome === 'due') {
       if (page === 'gradebook') return { kind: 'welcome' };
       if (!asleep('welcome')) return { kind: 'offer', section: 'welcome' };
