@@ -57,11 +57,11 @@ const COURSES = [
 ];
 
 suite('dashboard: the order the day’s classes meet', (test) => {
-  test('the first class of the day is first; a course meeting later in the week follows; unnamed keep Canvas order', () => {
+  test('the first class of the day is first; a course not taught that day is last of all', () => {
     const CGP = load();
     const p = CGP.classOrder.plan(OCC, COURSES, { tz: NY, now: at('2026-11-30') });
     a.eq(p.day, '2026-11-30');
-    a.deep(p.order, ['2', '3', '1', '5', '4'], 'Bio 8:05, Physics 9:10, Chem 12:30, then Spanish (Tue), then Advisory (never)');
+    a.deep(p.order, ['2', '3', '1', '4', '5'], 'Bio 8:05, Physics 9:10, Chem 12:30, then Advisory (never named), then Spanish (not taught Monday)');
     a.eq(p.slots['2'].start, '08:05');
     a.eq(p.slots['5'].offset, 1, 'Spanish next meets the day after');
     a.ok(!p.slots['4'], 'a course the calendar never names has no time');
@@ -83,6 +83,17 @@ suite('dashboard: the order the day’s classes meet', (test) => {
     a.deep(p.order, ['1', '2', '3', '4', '5'], 'nothing matched: Canvas order, unchanged');
   });
 
+  test('several courses not taught today all go to the end, the soonest-meeting first', () => {
+    const CGP = load();
+    const occ = [
+      { d: '2026-11-30', s: '10:00', e: '10:45', z: NY, t: 'Physics' },
+      { d: '2026-12-02', s: '08:00', e: '08:45', z: NY, t: 'Chem 2' },
+      { d: '2026-12-01', s: '13:00', e: '13:45', z: NY, t: 'Spanish 3' }
+    ];
+    const p = CGP.classOrder.plan(occ, COURSES, { tz: NY, now: at('2026-11-30') });
+    a.deep(p.order, ['3', '2', '4', '5', '1'], 'Physics today; Bio, Advisory never named; Spanish (Tue) then Chem (Wed) last');
+  });
+
   test('a meeting that names two courses equally well gives both its time', () => {
     const CGP = load();
     const occ = [{ d: '2026-11-30', s: '10:00', e: '10:45', z: NY, t: 'Physics' }];
@@ -101,11 +112,20 @@ suite('dashboard: the order the day’s classes meet', (test) => {
 
 /* ------------------------------------------------------------- the page */
 
-function dashboardPage(doc, F) {
+function dashboardPage(doc, F, opts) {
   const dash = new F('div'); dash.setAttribute('id', 'dashboard');
   doc.body.appendChild(dash);
   const header = new F('div'); header.classList.add('ic-Dashboard-header');
   dash.appendChild(header);
+  // Canvas's heading row: the title, then the options (⋮) button.
+  let row = null, title = null, actions = null;
+  if (!(opts && opts.noRow)) {
+    row = new F('div'); row.classList.add('ic-Dashboard-header__layout');
+    title = new F('h1'); title.classList.add('ic-Dashboard-header__title'); title.textContent = 'Dashboard';
+    actions = new F('div'); actions.classList.add('ic-Dashboard-header__actions');
+    row.appendChild(title); row.appendChild(actions);
+    header.appendChild(row);
+  }
   const box = new F('div'); box.classList.add('ic-DashboardCard__box');
   dash.appendChild(box);
   const cards = {};
@@ -121,10 +141,10 @@ function dashboardPage(doc, F) {
     box.appendChild(card);
     cards[id] = card;
   });
-  return { dash, header, box, cards };
+  return { dash, header, row, title, actions, box, cards };
 }
 
-function withPage(fn) {
+function withPage(fn, pageOpts) {
   const CGP = load();
   const doc = domshim.install();
   const F = domshim.FakeElement;
@@ -136,7 +156,7 @@ function withPage(fn) {
     runtime: { sendMessage: (m, cb) => { sent.push(m); if (cb) cb(); } },
     storage: { local: { get: () => Promise.resolve({}), set: () => Promise.resolve() }, onChanged: { addListener() {} } }
   };
-  const page = dashboardPage(doc, F);
+  const page = dashboardPage(doc, F, pageOpts);
   const values = Object.assign({}, CGP.DEFAULTS, { courseCalendarUrl: '' });
   const ctrl = new CGP.DashboardController({ settings: { values }, api: null, now: () => at('2026-11-30') });
   ctrl.courses = [{ id: '1', name: 'Chemistry 2', course_code: 'CHEM-2' }];
@@ -214,11 +234,34 @@ suite('dashboard: the page', (test) => {
     a.eq(sent[0].type, 'cgp.calendar.refresh');
   }));
 
-  test('the Find a student box sits under the Dashboard heading, for a teacher only', () => withPage(({ page, ctrl, values }) => {
+  test('the Find a student box sits in the Dashboard heading\u2019s row, before Canvas\u2019s options button', () => withPage(({ page, ctrl }) => {
     ctrl.apply();
     const box = page.dash.querySelector('.cgp-dash-search');
     a.ok(box, 'shown');
+    a.eq(box.parentElement, page.row, 'in the heading row, on the title\u2019s line');
+    a.deep(page.row.children.map((c) => c.className.split(' ')[0]),
+      ['ic-Dashboard-header__title', 'cgp-dash-search', 'ic-Dashboard-header__actions']);
+    a.ok(box.classList.contains('cgp-dash-search--row'), 'laid out for the row');
+  }));
+
+  test('a heading drawn without that row: the box goes under it, and moves up once the row appears', () => withPage(({ page, ctrl, F }) => {
+    ctrl.apply();
+    const box = page.dash.querySelector('.cgp-dash-search');
     a.eq(page.dash.children.indexOf(box), page.dash.children.indexOf(page.header) + 1, 'right after the heading');
+    a.ok(!box.classList.contains('cgp-dash-search--row'));
+    const row = new F('div'); row.classList.add('ic-Dashboard-header__layout');
+    const actions = new F('div'); actions.classList.add('ic-Dashboard-header__actions');
+    row.appendChild(actions);
+    page.header.appendChild(row);
+    ctrl.apply();
+    a.eq(box.parentElement, row);
+    a.eq(box.nextElementSibling, actions);
+    a.eq(page.dash.querySelectorAll('.cgp-dash-search').length, 1);
+  }, { noRow: true }));
+
+  test('the Find a student box is for a teacher only, and follows its setting', () => withPage(({ page, ctrl, values }) => {
+    ctrl.apply();
+    a.ok(page.dash.querySelector('.cgp-dash-search'), 'shown');
     ctrl.apply();
     a.eq(page.dash.querySelectorAll('.cgp-dash-search').length, 1, 'only one');
     values.dashboardStudentSearch = false;

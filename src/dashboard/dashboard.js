@@ -201,12 +201,22 @@
     this.applyOrder();
   };
 
-  /* Above the cards, under Canvas's "Dashboard" heading. */
+  /* In the "Dashboard" heading's own row, between the title and Canvas's
+   * options (⋮) button, centred on the title's line. Should a Canvas build
+   * draw the heading without that row, under the heading instead. */
   P.searchHost = function () {
+    var row = document.querySelector('.ic-Dashboard-header__layout');
+    if (row) {
+      var actions = null;
+      for (var i = 0; i < row.children.length; i++) {
+        if (row.children[i].classList && row.children[i].classList.contains('ic-Dashboard-header__actions')) { actions = row.children[i]; break; }
+      }
+      return { parent: row, before: actions, inRow: true };
+    }
     var header = document.querySelector('#dashboard .ic-Dashboard-header, .ic-Dashboard-header');
-    if (header && header.parentElement) return { parent: header.parentElement, after: header };
+    if (header && header.parentElement) return { parent: header.parentElement, after: header, inRow: false };
     var dash = document.getElementById('dashboard') || document.getElementById('content');
-    return dash ? { parent: dash, after: null } : null;
+    return dash ? { parent: dash, before: dash.firstElementChild || dash.children[0] || null, inRow: false } : null;
   };
 
   P.applySearch = function () {
@@ -216,16 +226,29 @@
       if (this.search) this.search.close();
       return;
     }
-    if (this.searchEl && this.searchEl.isConnected) return;
     var host = this.searchHost();
     if (!host) return;
     if (!this.search) {
       this.search = new CGP.StudentSearch({ api: this.api, courseId: '', settings: this.settings, isGradebookPage: false });
-      this.searchEl = this.search.mountInline({ placeholder: 'Find a student in any of your classes…' });
+      this.searchEl = this.search.mountInline({ placeholder: 'Find a student in any of your classes\u2026' });
     }
-    if (host.after && host.after.nextSibling) host.parent.insertBefore(this.searchEl, host.after.nextSibling);
-    else if (host.after) host.parent.appendChild(this.searchEl);
-    else host.parent.insertBefore(this.searchEl, host.parent.firstChild);
+    var el = this.searchEl;
+    // Already in place? (Canvas can draw the heading's row after the box was
+    // first placed under it; it then moves up into the row.)
+    var placed = el.isConnected && el.parentElement === host.parent && (host.after
+      ? host.after.nextElementSibling === el
+      : (host.before ? el.nextElementSibling === host.before : true));
+    if (!placed) {
+      if (host.after) {
+        if (host.after.nextElementSibling) host.parent.insertBefore(el, host.after.nextElementSibling);
+        else host.parent.appendChild(el);
+      } else if (host.before && host.before !== el) {
+        host.parent.insertBefore(el, host.before);
+      } else {
+        host.parent.appendChild(el);
+      }
+    }
+    el.classList.toggle('cgp-dash-search--row', !!host.inRow);
   };
 
   /* The cards Canvas is showing, with what names each one: its title (a

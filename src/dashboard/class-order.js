@@ -9,10 +9,11 @@
  * the next day that has some, within LOOKAHEAD_DAYS, so Monday's order is
  * ready on Sunday evening.
  *
- * Courses that do not meet that day (an A/B rotation, a lab day) follow the
- * ones that do, ordered by when they next meet. Courses the calendar never
- * names keep Canvas's own order, after all of those. Calendar events that
- * name no course (lunch, a duty, a meeting) are simply ignored.
+ * A course the teacher does not teach that day (an A/B rotation, a lab day)
+ * goes to the very end of the list, ordered by when it next meets. Courses
+ * the calendar never names (an advisory, a sandbox) sit between the two, in
+ * Canvas's own order - there is no telling whether they meet. Calendar
+ * events that name no course (lunch, a duty, a meeting) are simply ignored.
  *
  * A meeting is matched to a course by its title, the same way the Class
  * Schedule picker does (courseCalendar.matchScore: "AP Bio P1" names "AP
@@ -104,10 +105,16 @@
     }
     var position = Object.create(null);
     list.forEach(function (c, i) { position[c.id] = i; });
+    // 0: meets that day, 1: the calendar never names it, 2: meets another day.
+    function group(id) {
+      var slot = slots[id];
+      if (!slot) return 1;
+      return slot.offset === 0 ? 0 : 2;
+    }
     var order = list.map(function (c) { return c.id; }).sort(function (a, b) {
+      var ga = group(a), gb = group(b);
+      if (ga !== gb) return ga - gb;
       var sa = slots[a], sb = slots[b];
-      if (sa && !sb) return -1;
-      if (sb && !sa) return 1;
       if (sa && sb) {
         if (sa.offset !== sb.offset) return sa.offset - sb.offset;
         var ma = minutes(sa.start), mb = minutes(sb.start);

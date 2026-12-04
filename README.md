@@ -392,16 +392,18 @@ write those to the device; open the search in a new tab and it reads them again.
 Canvas's Dashboard (its home page) gets two additions, each with its own switch under **Course &
 Domains** and **Class Schedule**:
 
-- **Find a student** — a search box right under the *Dashboard* heading. It is the same search as
+- **Find a student** — a search box in the *Dashboard* heading's row, on the title's line beside
+  Canvas's options (⋮) button. It is the same search as
   the breadcrumb's *Find student*: type a name, and every class that student is in is listed; pick
   one and that class's gradebook opens on their row. Rosters are read only once you click into the
   box, and are never saved. Shown only to someone who teaches a course.
 - **Classes in the order they meet** — with a class calendar connected (see *Class schedule*
   below), the course cards are put in the order today's classes meet: your first class is the first
   card, then the next, and each card shows its start time. On a day with no classes (a weekend), the
-  next school day's order is used. A course that doesn't meet that day (an A/B rotation) follows,
-  in the order it next meets; a course the calendar never names keeps Canvas's own order, at the
-  end. The order changes on its own as the day changes.
+  next school day's order is used. A course you don't teach that day (an A/B rotation) goes to the
+  very end of the list, in the order it next meets, with that day and time on its card ("Tue 2:00
+  PM"); a course the calendar never names (an advisory, say) sits just before those, in Canvas's own
+  order. The order changes on its own as the day changes.
 
 With **no calendar connected, the cards are left exactly as Canvas shows them.** The new order is
 for display only: Canvas's own saved card order (the one dragging a card changes) is never
