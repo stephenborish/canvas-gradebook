@@ -401,10 +401,10 @@ under **Class Schedule** (off until the teacher turns it on):
 - **Classes in the order they meet** — with a class calendar connected (see *Class schedule*
   below), the course cards are put in the order today's classes meet: your first class is the first
   card, then the next, and each card shows when its class starts and ends ("8:05 – 8:50 AM"). On a day with no classes (a weekend), the
-  next school day's order is used. A course you don't teach that day (an A/B rotation) goes to the
-  very end of the list, in the order it next meets, with that day and time on its card ("Tue 2:00
-  PM"); a course the calendar never names (an advisory, say) sits just before those, in Canvas's own
-  order. The order changes on its own as the day changes.
+  next school day's order is used. A course you don't teach that day (an A/B rotation) comes right
+  after that day's classes, in the order it next meets, with that day and time on its card ("Tue
+  2:00 PM"); a course the calendar never names in the next two weeks (one whose semester hasn't
+  started, an advisory) goes to the very end, in Canvas's own order. The order changes on its own as the day changes.
 - **Lock a card in place** — click a card's time to choose **Order by class time** (the default),
   **Always first**, or **Always last**. A locked card keeps that place every day, whatever the
   calendar says — useful for a homework block or study hall that is on the calendar before every
