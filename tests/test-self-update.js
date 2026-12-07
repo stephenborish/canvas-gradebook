@@ -12,7 +12,7 @@ const { suite, assert: a } = require('./harness');
 const MODULE = pathToFileURL(path.join(__dirname, '..', 'src', 'self-update.js')).href;
 
 function fakeChrome(opts) {
-  const o = Object.assign({ origins: ['*://*.instructure.com/*'] }, opts);
+  const o = Object.assign({ origins: ['https://*.instructure.com/*'] }, opts);
   const local = {};
   const calls = { reload: 0, check: 0, injected: [], alarms: [] };
   let alarm = o.existingAlarm || null;
@@ -158,6 +158,15 @@ suite('self-update', (test) => {
     a.eq(f.calls.check, 1);
   });
 
+  test('an http page is not a Canvas page (Canvas works over https only)', async () => {
+    const { createSelfUpdater } = await import(MODULE);
+    const f = fakeChrome({ origins: ['https://*.instructure.com/*', '*://canvas.school.edu/*'] });
+    const u = createSelfUpdater(f.chrome);
+    await u.onTabUpdated(1, { status: 'complete' }, { url: 'http://canvas.school.edu/courses/9' });
+    await u.onTabUpdated(2, { status: 'complete' }, { url: 'http://school.instructure.com/courses/9' });
+    a.eq(f.calls.check, 0);
+  });
+
   test('a class-schedule calendar site granted as https://host/* is not a Canvas domain', async () => {
     const { createSelfUpdater } = await import(MODULE);
     const f = fakeChrome({ origins: ['*://*.instructure.com/*', 'https://calendar.google.com/*'] });
@@ -255,7 +264,7 @@ suite('self-update', (test) => {
       origins: ['*://*.instructure.com/*', '*://canvas.school.edu/*'] });
     const told = await createSelfUpdater(f.chrome, () => 9e12).afterUpdate({ reason: 'update', previousVersion: '1.30.0' });
     a.eq(told, 2);
-    a.deep(f.calls.query.url, ['*://*.instructure.com/courses/*', '*://canvas.school.edu/courses/*'], 'Canvas course tabs only');
+    a.deep(f.calls.query.url, ['https://*.instructure.com/courses/*', 'https://canvas.school.edu/courses/*'], 'Canvas course tabs only, https only');
     a.eq(f.calls.injected[0].func, showUpdatedNotice);
     a.deep(f.calls.injected[0].args, ['1.31.0']);
     a.eq(f.calls.injected[0].target.allFrames, undefined, 'top frame only');

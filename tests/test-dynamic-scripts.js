@@ -53,6 +53,17 @@ suite('self-hosted Canvas: registering its content scripts', (test) => {
     a.eq(none.reg.size, 0);
   });
 
+  test('a domain granted as *://host/* gets scripts on its https pages only', async () => {
+    const { createDynamicScripts } = await import(MODULE);
+    const f = fakeChrome(['*://canvas.school.edu/*']);
+    await createDynamicScripts(f.chrome).sync();
+    const all = [...f.reg.values()];
+    all.forEach((s) => (s.matches || []).concat(s.excludeMatches || []).forEach((m) => {
+      a.ok(m.indexOf('https://canvas.school.edu/') === 0, s.id + ': ' + m);
+    }));
+    a.deep(f.reg.get('cgp-custom-domains-dashboard').matches, ['https://canvas.school.edu/', 'https://canvas.school.edu/?*']);
+  });
+
   test('two syncs at once (permission added + the options page) both succeed, one after the other', async () => {
     const { createDynamicScripts, DYNAMIC_IDS } = await import(MODULE);
     const f = fakeChrome(['*://canvas.school.edu/*']);
@@ -93,7 +104,7 @@ suite('self-hosted Canvas: registering its content scripts', (test) => {
     f.perms.origins.push('*://lms.other.edu/*');
     const res = await d.sync();
     a.eq(res.registered, 2);
-    a.ok(f.reg.get('cgp-custom-domains').matches.includes('*://lms.other.edu/courses/*'));
+    a.ok(f.reg.get('cgp-custom-domains').matches.includes('https://lms.other.edu/courses/*'));
     f.perms.origins = [];
     await d.sync();
     a.eq(f.reg.size, 0, 'nothing left for a domain no longer granted');
@@ -117,5 +128,17 @@ suite('self-hosted Canvas: registering its content scripts', (test) => {
     a.ok(bg.includes("from './dynamic-scripts.js'"));
     a.ok(/onInstalled[\s\S]{0,900}syncDynamicScripts\(\{ force: true \}\)/.test(bg));
     a.not(/registerContentScripts/.test(bg), 'no second copy of the registration left in background.js');
+  });
+});
+
+suite('https only: Canvas is never scripted over http', (test) => {
+  test('every Canvas pattern in the manifest is https; only the optional grant and textures say *://', () => {
+    const fs = require('fs');
+    const m = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'manifest.json'), 'utf8'));
+    m.host_permissions.forEach((p) => a.ok(p.indexOf('https://') === 0, 'host permission ' + p));
+    m.content_scripts.forEach((cs) => (cs.matches || []).concat(cs.exclude_matches || []).forEach((p) => {
+      a.ok(p.indexOf('https://') === 0, 'content script ' + p);
+    }));
+    a.deep(m.optional_host_permissions, ['*://*/*'], 'the grant a self-hosted domain is asked under is unchanged');
   });
 });

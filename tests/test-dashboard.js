@@ -501,7 +501,7 @@ suite('dashboard: wiring', (test) => {
     a.ok(entry, 'in the manifest');
     a.deep(entry.js, js);
     a.deep(entry.css, css);
-    a.deep(entry.matches, ['*://*.instructure.com/', '*://*.instructure.com/?*']);
+    a.deep(entry.matches, ['https://*.instructure.com/', 'https://*.instructure.com/?*']);
     js.concat(css).forEach((f) => a.ok(fs.existsSync(path.join(ROOT, f)), f));
     a.ok(!entry.all_frames, 'the page only');
   });

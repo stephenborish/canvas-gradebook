@@ -30,7 +30,7 @@
  *   - every try is recorded, and the options page shows it and offers
  *     "Check for updates now". */
 
-import { isCustomCanvasOrigin } from './script-manifest.js';
+import { isCustomCanvasOrigin, httpsPattern } from './script-manifest.js';
 
 export const CHECK_INTERVAL_MS = 20 * 60 * 1000;
 // Chromium's own interval between real update checks (kDefaultUpdateFrequency).
@@ -44,7 +44,7 @@ const RELOAD_ALARM = 'cgp.updateReload';
 const JOB_PREFIX = 'cgp.sections.job.';
 export const BUSY_FRESH_MS = 3 * 60 * 1000;
 const LAST_CHECK_KEY = 'cgp.lastUpdateCheck';
-const CANVAS_PATTERN = '*://*.instructure.com/courses/*';
+const CANVAS_PATTERN = 'https://*.instructure.com/courses/*';
 
 /* Course pages on instructure.com plus any self-hosted Canvas domain the
  * teacher has granted: everywhere the content scripts run. */
@@ -54,7 +54,7 @@ async function canvasPatterns(chrome) {
     const perms = await chrome.permissions.getAll();
     (perms.origins || []).forEach((o) => {
       if (!isCustomCanvasOrigin(o)) return;   // a calendar's site, or instructure.com
-      patterns.push(o.replace(/\/\*$/, '/courses/*'));
+      patterns.push(httpsPattern(o).replace(/\/\*$/, '/courses/*'));
     });
   } catch (e) { /* instructure.com alone */ }
   return patterns;
@@ -63,10 +63,11 @@ async function canvasPatterns(chrome) {
 function isCanvasCourseUrl(url, patterns) {
   if (!url) return false;
   return patterns.some((p) => {
-    const m = /^\*:\/\/(\*\.)?([^/]+)(\/.*)$/.exec(p);
+    const m = /^https:\/\/(\*\.)?([^/]+)(\/.*)$/.exec(p);
     if (!m) return false;
     let u;
     try { u = new URL(url); } catch (e) { return false; }
+    if (u.protocol !== 'https:') return false;
     const hostOk = m[1] ? (u.hostname === m[2] || u.hostname.endsWith('.' + m[2])) : u.hostname === m[2];
     return hostOk && u.pathname.startsWith(m[3].replace(/\*$/, ''));
   });

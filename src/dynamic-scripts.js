@@ -23,7 +23,7 @@
  * Kept apart from background.js so it can be tested with a fake chrome
  * object. */
 
-import { COMMON_JS, GRADING_JS, BOOT_JS, CONTENT_CSS, GRADING_CSS, FRAME_JS, DASHBOARD_JS, DASHBOARD_CSS, isCustomCanvasOrigin } from './script-manifest.js';
+import { COMMON_JS, GRADING_JS, BOOT_JS, CONTENT_CSS, GRADING_CSS, FRAME_JS, DASHBOARD_JS, DASHBOARD_CSS, isCustomCanvasOrigin, httpsPattern } from './script-manifest.js';
 
 export const DYNAMIC_ID = 'cgp-custom-domains';
 export const DYNAMIC_BRIDGE_ID = 'cgp-custom-domains-bridge';
@@ -35,18 +35,18 @@ export const DYNAMIC_DASHBOARD_ID = 'cgp-custom-domains-dashboard';
 export const DYNAMIC_IDS = [DYNAMIC_ID, DYNAMIC_GRADING_ID, DYNAMIC_BOOT_ID, DYNAMIC_BRIDGE_ID, DYNAMIC_WATCH_ID, DYNAMIC_FRAME_ID, DYNAMIC_DASHBOARD_ID];
 
 function toCoursesPattern(origin) {
-  // "*://canvas.school.edu/*" -> "*://canvas.school.edu/courses/*"
+  // "https://canvas.school.edu/*" -> "https://canvas.school.edu/courses/*"
   return origin.replace(/\/\*$/, '/courses/*');
 }
 
 function toDashboardPatterns(origin) {
-  // "*://canvas.school.edu/*" -> the dashboard, Canvas's root page (with or without a query)
+  // "https://canvas.school.edu/*" -> the dashboard, Canvas's root page (with or without a query)
   const root = origin.replace(/\/\*$/, '/');
   return [root, root + '?*'];
 }
 
 function toGradebookPattern(origin) {
-  // "*://canvas.school.edu/*" -> "*://canvas.school.edu/courses/*/gradebook*"
+  // "https://canvas.school.edu/*" -> "https://canvas.school.edu/courses/*/gradebook*"
   return origin.replace(/\/\*$/, '/courses/*/gradebook*');
 }
 
@@ -135,7 +135,8 @@ export function createDynamicScripts(chrome) {
     try {
       const perms = await chrome.permissions.getAll();
       // A class-schedule calendar's site is granted too, and gets no scripts.
-      const origins = (perms.origins || []).filter(isCustomCanvasOrigin);
+      // Granted as "*://host/*"; scripts go to its https pages only.
+      const origins = (perms.origins || []).filter(isCustomCanvasOrigin).map(httpsPattern);
       const calls = plan(origins);
       const wanted = [].concat.apply([], calls);
       const existing = await chrome.scripting.getRegisteredContentScripts({ ids: DYNAMIC_IDS }).catch(() => []);
