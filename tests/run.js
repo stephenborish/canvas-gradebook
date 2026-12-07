@@ -50,6 +50,7 @@ require('./test-roster-format');
 require('./test-settings-sync');
 require('./test-settings-gear-totals');
 require('./test-self-update');
+require('./test-dynamic-scripts');
 require('./test-update-safety');
 require('./test-studio-roster');
 require('./test-section-sync');

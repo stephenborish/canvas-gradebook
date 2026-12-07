@@ -17,7 +17,7 @@ function fakeChrome(opts) {
   const calls = { reload: 0, check: 0, injected: [], alarms: [] };
   let alarm = o.existingAlarm || null;
   const store = (bag) => ({
-    get: async (k) => (k in bag ? { [k]: bag[k] } : {}),
+    get: async (k) => (k === null ? Object.assign({}, bag) : k in bag ? { [k]: bag[k] } : {}),
     set: async (obj) => { Object.assign(bag, obj); }
   });
   const chrome = {
@@ -36,6 +36,7 @@ function fakeChrome(opts) {
     alarms: {
       get: async () => alarm,
       create: (name, info) => { alarm = { name, info }; calls.alarms.push(name); },
+      clear: async (name) => { calls.cleared = (calls.cleared || []).concat(name); return true; },
       onAlarm: { addListener(fn) { calls.onAlarm = fn; } }
     },
     runtime: {
@@ -50,6 +51,56 @@ function fakeChrome(opts) {
 }
 
 suite('self-update', (test) => {
+  test('an update waits while a copy to other classes is running, then installs', async () => {
+    const { createSelfUpdater, BUSY_FRESH_MS } = await import(MODULE);
+    const f = fakeChrome();
+    let t = 1000000;
+    // A tab copying right now: its job's claim was refreshed a moment ago.
+    f.local['cgp.sections.job.j1'] = { id: 'j1', claimedAt: t - 30000 };
+    const u = createSelfUpdater(f.chrome, () => t);
+    u.start();
+    a.eq(await u.onUpdateAvailable({ version: '1.40.0' }), false);
+    a.eq(f.calls.reload, 0, 'not while the copy runs');
+    a.ok(f.calls.alarms.includes('cgp.updateReload'), 'tried again later');
+    // Still copying a minute later (the claim is refreshed every minute).
+    t += 60000;
+    f.local['cgp.sections.job.j1'].claimedAt = t - 10000;
+    f.calls.onAlarm({ name: 'cgp.updateReload' });
+    await new Promise((r) => setTimeout(r, 10));
+    a.eq(f.calls.reload, 0);
+    // The copy finished and removed its job.
+    delete f.local['cgp.sections.job.j1'];
+    t += 60000;
+    f.calls.onAlarm({ name: 'cgp.updateReload' });
+    await new Promise((r) => setTimeout(r, 10));
+    a.eq(f.calls.reload, 1, 'installed once nothing is running');
+    a.ok(BUSY_FRESH_MS >= 2 * 60000, 'longer than the claim refresh interval');
+  });
+
+  test('a job no tab is working on (a closed tab\'s) does not hold the update back', async () => {
+    const { createSelfUpdater, BUSY_FRESH_MS } = await import(MODULE);
+    const f = fakeChrome();
+    const t = 5000000;
+    f.local['cgp.sections.job.old'] = { id: 'old', claimedAt: t - BUSY_FRESH_MS - 1 };
+    f.local['cgp.sections.fp.x'] = { claimedAt: t };   // not a job
+    await createSelfUpdater(f.chrome, () => t).onUpdateAvailable({ version: '1.40.0' });
+    a.eq(f.calls.reload, 1);
+  });
+
+  test('once the new version is installed, a late reload alarm reloads nothing', async () => {
+    const { createSelfUpdater } = await import(MODULE);
+    const f = fakeChrome({ version: '1.40.0' });
+    f.local['cgp.update'] = { pendingVersion: '1.40.0' };
+    a.eq(await createSelfUpdater(f.chrome).reloadWhenIdle(), false);
+    a.eq(f.calls.reload, 0);
+    const g = fakeChrome({ version: '1.40.0' });
+    g.local['cgp.update'] = { pendingVersion: '?' };
+    await createSelfUpdater(g.chrome).afterUpdate({ reason: 'update', previousVersion: '1.39.0' });
+    a.eq(g.local['cgp.update'].pendingVersion, null, 'the update clears what was waiting');
+    a.eq(await createSelfUpdater(g.chrome).reloadWhenIdle(), false);
+    a.eq(g.calls.reload, 0);
+  });
+
   test('a downloaded update reloads the extension', async () => {
     const { createSelfUpdater } = await import(MODULE);
     const f = fakeChrome();

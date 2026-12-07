@@ -12,7 +12,7 @@
  * whether it is snowing or raining around Philadelphia (weather.js). It
  * never reads or stores Canvas data itself. */
 
-import { COMMON_JS, GRADING_JS, BOOT_JS, CONTENT_CSS, GRADING_CSS, FRAME_JS, DASHBOARD_JS, DASHBOARD_CSS, isCustomCanvasOrigin } from './script-manifest.js';
+import { createDynamicScripts } from './dynamic-scripts.js';
 import { createSelfUpdater, CHECK_NOW } from './self-update.js';
 import { createLiveRelay, LIVE_SYNC_TYPE } from './live-relay.js';
 import { createSettingsTimes } from './settings-times.js';
@@ -28,115 +28,10 @@ import './frame-gate.js';
 const TourState = globalThis.CGP.TourState;
 const FrameGate = globalThis.CGP.FrameGate;
 
-const DYNAMIC_ID = 'cgp-custom-domains';
-const DYNAMIC_BRIDGE_ID = 'cgp-custom-domains-bridge';
-const DYNAMIC_WATCH_ID = 'cgp-custom-domains-write-watch';
-const DYNAMIC_FRAME_ID = 'cgp-custom-domains-frames';
-const DYNAMIC_GRADING_ID = 'cgp-custom-domains-grading';
-const DYNAMIC_BOOT_ID = 'cgp-custom-domains-boot';
-const DYNAMIC_DASHBOARD_ID = 'cgp-custom-domains-dashboard';
-
-function toCoursesPattern(origin) {
-  // "*://canvas.school.edu/*" -> "*://canvas.school.edu/courses/*"
-  return origin.replace(/\/\*$/, '/courses/*');
-}
-
-function toDashboardPatterns(origin) {
-  // "*://canvas.school.edu/*" -> the dashboard, Canvas's root page (with or without a query)
-  const root = origin.replace(/\/\*$/, '/');
-  return [root, root + '?*'];
-}
-
-function toGradebookPattern(origin) {
-  // "*://canvas.school.edu/*" -> "*://canvas.school.edu/courses/*/gradebook*"
-  return origin.replace(/\/\*$/, '/courses/*/gradebook*');
-}
-
-function toSpeedGraderPattern(origin) {
-  // The gradebook pattern above also matches SpeedGrader's URL, which has no
-  // grid for the page-world bridge to work on.
-  return origin.replace(/\/\*$/, '/courses/*/gradebook/speed_grader*');
-}
-
-/* Registers with an optional key first and falls back without it: an
- * unknown key (an older Chrome) makes registerContentScripts reject the
- * whole call, which would leave the self-hosted domain with nothing. */
-async function registerWithFallback(script, optionalKeys) {
-  try {
-    await chrome.scripting.registerContentScripts([script]);
-  } catch (e) {
-    const plain = Object.assign({}, script);
-    optionalKeys.forEach((k) => { delete plain[k]; });
-    await chrome.scripting.registerContentScripts([plain]);
-  }
-}
-
-/* Self-hosted Canvas gets what *.instructure.com gets from the manifest:
- * the content scripts in the course page, the small frame gate in every
- * frame inside it (comment frames need snippets), and the page-context bridge in the MAIN world at
- * document_start on gradebook pages, so it can see Canvas's grid being
- * built rather than having to go looking for it afterwards. */
-async function syncDynamicScripts() {
-  try {
-    const perms = await chrome.permissions.getAll();
-    // A class-schedule calendar's site is granted too, and gets no scripts.
-    const origins = (perms.origins || []).filter(isCustomCanvasOrigin);
-    const ids = [DYNAMIC_ID, DYNAMIC_GRADING_ID, DYNAMIC_BOOT_ID, DYNAMIC_BRIDGE_ID, DYNAMIC_WATCH_ID, DYNAMIC_FRAME_ID, DYNAMIC_DASHBOARD_ID];
-    const existing = await chrome.scripting.getRegisteredContentScripts({ ids }).catch(() => []);
-    if (existing.length) await chrome.scripting.unregisterContentScripts({ ids: existing.map((s) => s.id) });
-    if (!origins.length) return { registered: 0 };
-    await registerWithFallback({
-      id: DYNAMIC_BRIDGE_ID,
-      matches: origins.map(toGradebookPattern),
-      excludeMatches: origins.map(toSpeedGraderPattern),
-      js: ['src/page/env-bridge.js'],
-      world: 'MAIN',
-      runAt: 'document_start',
-      allFrames: false,
-      persistAcrossSessions: true
-    }, []);
-    // Canvas's own submission writes, on the gradebook and SpeedGrader both.
-    await registerWithFallback({
-      id: DYNAMIC_WATCH_ID,
-      matches: origins.map(toGradebookPattern),
-      js: ['src/page/write-watch.js'],
-      world: 'MAIN',
-      runAt: 'document_start',
-      allFrames: false,
-      persistAcrossSessions: true
-    }, []);
-    // The page's scripts in three groups, as in manifest.json (see
-    // script-manifest.js): every course page, grading pages only, then the
-    // boot. One call, so they are registered - and injected - in order.
-    const page = { runAt: 'document_idle', allFrames: false, persistAcrossSessions: true };   // frames get the gate below
-    await chrome.scripting.registerContentScripts([
-      Object.assign({ id: DYNAMIC_ID, matches: origins.map(toCoursesPattern), js: COMMON_JS, css: CONTENT_CSS }, page),
-      Object.assign({ id: DYNAMIC_GRADING_ID, matches: origins.map(toGradebookPattern), js: GRADING_JS, css: GRADING_CSS }, page),
-      Object.assign({ id: DYNAMIC_BOOT_ID, matches: origins.map(toCoursesPattern), js: BOOT_JS }, page)
-    ]);
-    await registerWithFallback({
-      id: DYNAMIC_FRAME_ID,
-      matches: origins.map(toCoursesPattern),
-      js: FRAME_JS,
-      runAt: 'document_idle',
-      // Real (same-URL-scheme) frames only: the scripting API's
-      // matchOriginAsFallback, which would also reach about:blank frames,
-      // only accepts a "/*" path, i.e. every page on the school's domain.
-      allFrames: true,
-      persistAcrossSessions: true
-    }, []);
-    // The dashboard: its own small group (script-manifest.js DASHBOARD_JS).
-    await chrome.scripting.registerContentScripts([Object.assign({
-      id: DYNAMIC_DASHBOARD_ID,
-      matches: [].concat.apply([], origins.map(toDashboardPatterns)),
-      js: DASHBOARD_JS,
-      css: DASHBOARD_CSS
-    }, page)]);
-    return { registered: origins.length, matches: origins.map(toCoursesPattern) };
-  } catch (e) {
-    return { error: String(e && e.message) };
-  }
-}
+const dynamicScripts = createDynamicScripts(chrome);
+// One at a time, and only when something changed (dynamic-scripts.js).
+// opts.force: re-register even when the registrations look the same.
+function syncDynamicScripts(opts) { return dynamicScripts.sync(opts); }
 
 // No settings are written here. Defaults need no storing (every reader fills
 // them in), and writing them on a fresh install raced the teacher's real
@@ -153,7 +48,8 @@ chrome.runtime.onInstalled.addListener(async (details) => {
   // A new version: the Canvas tabs already open still run the old one until
   // they are reloaded, so they are told (self-update.js).
   if (details && details.reason === 'update') await selfUpdater.afterUpdate(details);
-  await syncDynamicScripts();
+  // A new version's files may differ: registered afresh.
+  await syncDynamicScripts({ force: true });
 });
 
 // The check-in needs no listener of its own: settingsTimes.start() below runs

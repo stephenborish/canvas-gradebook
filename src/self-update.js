@@ -13,8 +13,15 @@
  *     20-minute alarm (so a teacher who keeps one gradebook tab open all day
  *     still gets checked), at most once per 20 minutes; a throttled try costs
  *     nothing and does not push the next real check back;
- *   - a downloaded update is installed at once (chrome.runtime.reload()),
- *     instead of whenever the service worker next goes idle;
+ *   - a downloaded update is installed promptly (chrome.runtime.reload()),
+ *     instead of whenever the service worker next goes idle - but not while
+ *     a copy to other classes is running in a Canvas tab. Reloading cuts
+ *     every open tab off from the extension; a copy cut off mid-way could
+ *     no longer record its progress, and the next course page would set up
+ *     its copies a second time. Such a copy refreshes its claim on its job
+ *     record every minute (sections/sync-runner.js), so a claim fresher
+ *     than BUSY_FRESH_MS means one is running: the reload waits, and is
+ *     tried again every minute until none is;
  *   - after an update, the Canvas tabs that were already open - which keep
  *     running the old version until they are reloaded, and look "not
  *     updated" - are told so, with a Reload button;
@@ -29,6 +36,11 @@ export const CHROME_CHECK_INTERVAL_MS = 5 * 60 * 60 * 1000;
 export const UPDATE_STATE_KEY = 'cgp.update';
 export const CHECK_NOW = 'cgp.checkForUpdate';
 const ALARM = 'cgp.updateCheck';
+const RELOAD_ALARM = 'cgp.updateReload';
+// sections/sync-runner.js JOB_PREFIX, and how fresh its claim must be to
+// count as a copy still running (it is refreshed every minute; CLAIM_MS is 2).
+const JOB_PREFIX = 'cgp.sections.job.';
+export const BUSY_FRESH_MS = 3 * 60 * 1000;
 const LAST_CHECK_KEY = 'cgp.lastUpdateCheck';
 const CANVAS_PATTERN = '*://*.instructure.com/courses/*';
 
@@ -138,9 +150,49 @@ export function createSelfUpdater(chrome, now = () => Date.now()) {
     }
   }
 
-  async function onUpdateAvailable(details) {
-    await writeState({ foundVersion: (details && details.version) || null, foundAt: now() });
+  function clearReloadAlarm() {
+    try { if (chrome.alarms && chrome.alarms.clear) Promise.resolve(chrome.alarms.clear(RELOAD_ALARM)).catch(() => {}); } catch (e) { /* none set */ }
+  }
+
+  /* Is a copy to other classes running in some Canvas tab right now? */
+  async function copyRunning() {
+    try {
+      const all = (await chrome.storage.local.get(null)) || {};
+      return Object.keys(all).some((k) => {
+        if (k.indexOf(JOB_PREFIX) !== 0) return false;
+        const age = now() - Number((all[k] && all[k].claimedAt) || 0);
+        return age >= 0 && age < BUSY_FRESH_MS;
+      });
+    } catch (e) { return false; }
+  }
+
+  /* The downloaded update, once no copy is running; otherwise later (the
+   * reload alarm). Resolves true when it reloaded. */
+  async function reloadWhenIdle() {
+    const state = await readState();
+    const current = (chrome.runtime.getManifest && chrome.runtime.getManifest().version) || '';
+    // Nothing waiting: no update was found, or it is already installed (Chrome
+    // can install it by itself once the service worker has gone idle).
+    if (!state.pendingVersion || state.pendingVersion === current) {
+      if (state.pendingVersion) clearReloadAlarm();
+      return false;
+    }
+    if (await copyRunning()) {
+      await writeState({ reloadDeferredAt: now() });
+      if (chrome.alarms) chrome.alarms.create(RELOAD_ALARM, { delayInMinutes: 1 });
+      return false;
+    }
+    clearReloadAlarm();
     chrome.runtime.reload();
+    return true;
+  }
+
+  async function onUpdateAvailable(details) {
+    const version = (details && details.version) || null;
+    // pendingVersion: what reloadWhenIdle() is waiting to install. Without a
+    // version to compare, the update is installed at once, as before.
+    await writeState({ foundVersion: version, foundAt: now(), pendingVersion: version || '?' });
+    return reloadWhenIdle();
   }
 
   async function onTabUpdated(tabId, changeInfo, tab) {
@@ -156,7 +208,9 @@ export function createSelfUpdater(chrome, now = () => Date.now()) {
     const version = (chrome.runtime.getManifest && chrome.runtime.getManifest().version) || '';
     const previous = (details && details.previousVersion) || null;
     if (previous && previous === version) return 0;   // a reload, not an update
-    await writeState({ updatedFrom: previous, updatedTo: version, updatedAt: now() });
+    // Installed: nothing is waiting to be reloaded any more.
+    await writeState({ updatedFrom: previous, updatedTo: version, updatedAt: now(), pendingVersion: null });
+    clearReloadAlarm();
     if (!chrome.tabs || !chrome.tabs.query || !chrome.scripting) return 0;
     let tabs = [];
     try { tabs = await chrome.tabs.query({ url: await canvasPatterns(chrome) }); } catch (e) { return 0; }
@@ -176,7 +230,10 @@ export function createSelfUpdater(chrome, now = () => Date.now()) {
     chrome.runtime.onStartup.addListener(() => { checkForUpdate(); });
     chrome.tabs.onUpdated.addListener(onTabUpdated);
     if (chrome.alarms) {
-      chrome.alarms.onAlarm.addListener((alarm) => { if (alarm && alarm.name === ALARM) checkForUpdate(); });
+      chrome.alarms.onAlarm.addListener((alarm) => {
+        if (alarm && alarm.name === ALARM) checkForUpdate();
+        if (alarm && alarm.name === RELOAD_ALARM) reloadWhenIdle();
+      });
       // Created once; re-creating would restart its timer on every wake.
       Promise.resolve(chrome.alarms.get(ALARM)).then((existing) => {
         if (!existing) chrome.alarms.create(ALARM, { periodInMinutes: CHECK_INTERVAL_MS / 60000 });
@@ -184,5 +241,5 @@ export function createSelfUpdater(chrome, now = () => Date.now()) {
     }
   }
 
-  return { start, checkForUpdate, onUpdateAvailable, onTabUpdated, afterUpdate, readState };
+  return { start, checkForUpdate, onUpdateAvailable, reloadWhenIdle, onTabUpdated, afterUpdate, readState };
 }

@@ -22,7 +22,8 @@ not instantly: Chrome checks the Web Store for each extension about every five h
 extension ask for a check only that often (a check in between answers "throttled" without asking).
 The extension spends that one check as early as Chrome allows: it tries when Chrome starts, when you
 open a Canvas course and every 20 minutes (a throttled try costs nothing), and installs a new
-version the moment it has downloaded. Canvas tabs that were already open keep running the old
+version as soon as it has downloaded, unless **Copy to other classes** is in the middle of a copy
+in one of your tabs: then it waits until the copy is done, checking every minute. Canvas tabs that were already open keep running the old
 version until they are reloaded, so they show a small **Gradebook+ was updated · Reload** notice.
 **Options → Diagnostics → Updates** shows the installed version, when Chrome last checked and when
 it will next, and has **Check for updates now**. To update immediately, open `chrome://extensions`,
@@ -1233,12 +1234,14 @@ Student names, grades and comment text are never written to the log — only cou
 
 ```
 manifest.json                     MV3 manifest; the page's content scripts in three ordered entries
-src/background.js                 service worker: defaults, options, custom-domain registration
+src/background.js                 service worker: defaults, options, message routing
+src/dynamic-scripts.js            service worker: content scripts for self-hosted Canvas domains
 src/settings-times.js             service worker: this computer's Chrome sync check-in
 src/calendar-sync.js              service worker: fetches the class-schedule calendar, keeps its classes
 src/script-manifest.js            the ordered file lists (mirror of the manifest entries): every
                                   course page / the gradebook and SpeedGrader only / the boot
-src/studio-roster.js              service worker: passes Studio's class-list request to the Canvas page
+src/studio-roster.js              service worker: passes Studio's class-list request to the Canvas page,
+                                  and confirms a Studio frame's top page is Canvas
 src/frame-gate.js                 the one script frames get; adds snippets to comment-editor frames
 src/self-update.js                service worker: update checks, Reload notice on tabs already open
 

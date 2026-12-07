@@ -509,6 +509,50 @@ suite('copy to sections: the copy runner', (test) => {
     a.eq(Object.keys(store.mem).filter((k) => k.indexOf('cgp.sections.job.') === 0).length, 0);
   });
 
+  test('a tab cut off from the extension (an update) mid-copy stops and leaves the job to the next page', async () => {
+    let api;
+    let orphaned = false;
+    // Cut off while Canvas is copying: after the first poll.
+    api = fakeCanvas({ pollsUntilDone: 3, onComplete: (dest) => landCopy(api, dest, '705', '<p>Do the lab.</p>') });
+    const realPoll = api.contentMigration;
+    api.contentMigration = function () { orphaned = true; return realPoll.apply(this, arguments); };
+    const store = memStore();
+    const c = copier(api, store);
+    c.isOrphaned = () => orphaned;
+    const r = await c.run({ srcCourseId: '11', destCourseId: '22', item: ASSIGNMENT, mode: 'copy',
+      dates: { due_at: '2026-03-04T13:00:00.000Z', unlock_at: null, lock_at: null }, note: '', publish: 'match' });
+    a.ok(r.pending && !r.ok);
+    a.ok(/was updated while Canvas was copying/.test(r.error), r.error);
+    a.not(api.calls.some((x) => x[0] === 'putDates' || x[0] === 'publish'), 'nothing more written to Canvas');
+    a.eq(Object.keys(store.mem).filter((k) => k.indexOf('cgp.sections.job.') === 0).length, 1, 'the job is kept');
+    // The next page (the new version) finishes it, once.
+    const later = copier(api, store);
+    later.now = () => Date.now() + 3 * 60 * 1000;
+    const done = await later.resumePending();
+    a.eq(done.length, 1);
+    a.ok(done[0].result.ok, done[0].result.error);
+    a.eq(api.calls.filter((x) => x[0] === 'putDates').length, 1);
+  });
+
+  test('cut off before the copy is set up: each item waits for the next page, none is set up here', async () => {
+    let api;
+    let orphaned = false;
+    api = fakeCanvas({ onComplete: (dest) => { landCopy(api, dest, '705', '<p>Do the lab.</p>'); orphaned = true; } });
+    const store = memStore();
+    const c = copier(api, store);
+    c.isOrphaned = () => orphaned;
+    const r = await c.run({ srcCourseId: '11', destCourseId: '22', item: ASSIGNMENT, mode: 'copy',
+      dates: { due_at: '2026-03-04T13:00:00.000Z', unlock_at: null, lock_at: null }, note: '', publish: 'match' });
+    a.ok(r.pending);
+    a.not(api.calls.some((x) => x[0] === 'putDates'));
+    a.eq(Object.keys(store.mem).filter((k) => k.indexOf('cgp.sections.job.') === 0).length, 1);
+  });
+
+  test('chrome.storage throwing (the extension reloaded) is a rejection the runner can catch', () => {
+    const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'sections', 'sync-runner.js'), 'utf8');
+    a.ok(/try \{ return Promise\.resolve\(fn\(\)\); \} catch \(e\) \{ return Promise\.reject\(e\); \}/.test(src));
+  });
+
   /* A job a tab left behind, its copy finished in Canvas, started `ageMs` ago. */
   async function leftJob(ageMs) {
     let api;
