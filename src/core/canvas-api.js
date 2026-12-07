@@ -700,13 +700,20 @@
 
   /* The course's Test Student (Student View) user ids. Canvas keeps that
    * pseudo-student in its own enrollment type, which the roster read above
-   * deliberately leaves out. */
+   * deliberately leaves out.
+   *
+   * Whatever comes back is the list of users whose grades the Test Student
+   * guard empties without asking, so each entry has to SAY it is a Student
+   * View enrollment: a server that ignored the type[] filter (an old or
+   * customised self-hosted Canvas, a proxy dropping the query) would
+   * otherwise hand back every student in the course. */
   CanvasApi.prototype.testStudentIds = function (courseId) {
     return this.getAll('/api/v1/courses/' + courseId + '/enrollments', {
       'type[]': ['StudentViewEnrollment']
     }, { maxPages: 2 }).then(function (list) {
       var ids = [];
       (list || []).forEach(function (e) {
+        if (!e || e.type !== 'StudentViewEnrollment') return;
         var id = e && e.user && e.user.id !== undefined ? String(e.user.id) : (e && e.user_id !== undefined ? String(e.user_id) : null);
         if (id && ids.indexOf(id) < 0) ids.push(id);
       });

@@ -179,6 +179,21 @@ suite('Test Student guard: nothing is typed into the hidden row', (test) => {
   });
 });
 
+suite('Test Student ids: only Student View enrollments count', (test) => {
+  test('entries that are not StudentViewEnrollment are dropped, even if Canvas returns them', async () => {
+    const CGP = loadGuard();
+    const api = Object.create(CGP.CanvasApi.prototype);
+    api.getAll = () => Promise.resolve([
+      { type: 'StudentViewEnrollment', user: { id: 999 } },
+      { type: 'StudentEnrollment', user: { id: 101 } },      // a filter the server ignored
+      { user_id: 102 },                                      // no type at all
+      { type: 'StudentViewEnrollment', user_id: 998 },
+      { type: 'StudentViewEnrollment', user: { id: 999 } }   // the same one twice
+    ]);
+    a.deep(await api.testStudentIds('7'), ['999', '998']);
+  });
+});
+
 suite('Test Student guard: grades already in the hidden row', (test) => {
   function setup(subs, opts) {
     const CGP = loadGuard();
@@ -240,6 +255,25 @@ suite('Test Student guard: grades already in the hidden row', (test) => {
     a.eq(lab.form['submission[late_policy_status]'], 'none');
     const quiz = writes.find((w) => w.aid === '51');
     a.eq(quiz.form['submission[excuse]'], 'false');
+  });
+
+  test('a real student is never cleared, whatever the Test Student read returns', async () => {
+    const { g, writes } = setup(SUBS);
+    g.model.students.set('999', { id: '999', name: 'Ada Real' });
+    g.api.testStudentIds = () => Promise.resolve(['999']);
+    const found = await g.scan();
+    await new Promise((r) => setTimeout(r, 0));
+    a.eq(found.length, 0);
+    a.eq(writes.length, 0, 'someone on the student roster is left alone');
+  });
+
+  test('more Test Students than a course can have: the read is not believed, nothing is cleared', async () => {
+    const { g, writes } = setup(SUBS);
+    g.api.testStudentIds = () => Promise.resolve(['901', '902', '903', '904']);
+    const found = await g.scan();
+    await new Promise((r) => setTimeout(r, 0));
+    a.eq(found.length, 0);
+    a.eq(writes.length, 0);
   });
 
   test('a clear whose answer was lost is read back, not reported as failed - and not resent', async () => {

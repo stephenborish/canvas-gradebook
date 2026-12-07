@@ -104,7 +104,7 @@ In any editable grade cell:
 | `M` | Missing — pressed again on the same cell, removes it |
 | `E` | Excused |
 | `L` | Late — pressed again on the same cell, removes it |
-| `-` or `--` | clears the grade and resets every status |
+| `-` or `--` | Clear — puts the cell back as if it had never been graded (see below) |
 
 Missing and Late are independent, instant flags. Each is a toggle, in exactly the same shape:
 pressing the key applies that status, pressing it again on a cell that already carries it takes
@@ -130,6 +130,16 @@ type:
   refuses — or an edit you cancel with `Escape` — never changes anything. A `0` (or fail /
   incomplete) leaves an applied Missing on: a zero is how missing work is recorded. Turn the setting
   off and grades never touch a status at all.
+
+**Clear (`-`) puts a cell back exactly as if nobody had graded it.** It removes the grade, any
+excusal, and any Missing or Late somebody applied, and hands the status back to Canvas
+(`late_policy_status: null`). Canvas's own due-date rules then decide what the cell shows, the same
+as for every cell nobody has touched: work that is past due and not handed in shows Canvas's
+automatic Missing again (on assignments that take online submissions), work handed in after the
+due date shows Late, and anything else shows nothing. Earlier versions set "no status"
+(`late_policy_status: none`) instead, which switched Canvas's automatic Missing and Late off for
+that submission for good, so a cleared cell whose work never came in could never show Missing
+again. To take a Missing off without touching the grade, press `M` on the cell instead.
 
 Earlier versions marked the work **Late** whenever a grade was typed over any Missing, a second or
 more after Canvas's own save and without regard to the submission type; that is gone.
@@ -332,7 +342,12 @@ and because you can no longer see it, nothing is allowed to fill it in behind yo
 - Grades that get there anyway — Canvas's automatic missing-submission policy gives the Test
   Student zeros as due dates pass — are found and cleared automatically in the background when
   the gradebook opens, with no prompt. Clearing empties the grade, removes any excusal, and sets
-  "no status" so the missing policy cannot put the zero straight back.
+  "no status" so the missing policy cannot put the zero straight back. (This is the one place
+  "no status" is set, and only ever on the Test Student.)
+- Only the Test Student is ever cleared this way. Its user id comes from the course's Student View
+  enrollment, and each entry Canvas returns must say it is one; anyone on the course's real
+  student roster is skipped whatever that read says; and if more Test Students come back than a
+  course can have, nothing is cleared at all.
 
 Canvas's own whole-column actions (Set Default Grade, Curve Grades) can still reach the Test
 Student; anything they put there is caught the next time the gradebook opens. With the row

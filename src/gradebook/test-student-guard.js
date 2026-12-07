@@ -156,6 +156,9 @@
 
   /* ------------------------------------------------ grades already there */
 
+  /* More Test Students than this and the enrollment read is not believed. */
+  var MAX_TEST_STUDENTS = 3;
+
   /** Does this Test Student submission carry anything that counts? */
   function holdsData(s) {
     if (!s) return false;
@@ -174,7 +177,16 @@
     if (!this.active() || !this.api || !this.model) return Promise.resolve([]);
     var courseId = this.model.courseId;
     return this.api.testStudentIds(courseId).then(function (ids) {
-      if (!ids || !ids.length) return [];
+      // Never a real student: anyone on the course's student roster is left
+      // out, whatever the enrollment read said. A course has one Test
+      // Student (one per section at most), so a longer list means the read
+      // cannot be trusted at all and nothing is cleared.
+      ids = (ids || []).map(String).filter(function (uid) { return !self.model.student(uid); });
+      if (!ids.length) return [];
+      if (ids.length > MAX_TEST_STUDENTS) {
+        CGP.diag.warn('testStudent.tooMany', { count: ids.length });
+        return [];
+      }
       return Promise.all(ids.map(function (uid) {
         return self.api.submissionsForStudent(courseId, uid).then(function (subs) {
           return (subs || []).filter(holdsData).map(function (s) {

@@ -173,14 +173,33 @@ suite('grade shortcuts (M / E / L / 0)', (test) => {
     a.eq(ops().parseToken('pass').value, 'pass');
   });
 
-  test('dash clears the cell and resets status', () => {
+  test('dash clears the cell and hands its status back to Canvas', () => {
     const op = ops().operationFor(ops().parseToken('--'));
+    // null, not 'none': 'none' would pin "no status", so past-due work that
+    // never came in could never show Missing again.
     a.form(op.form, {
       'submission[posted_grade]': '',
-      'submission[late_policy_status]': 'none'
+      'submission[late_policy_status]': null
     }, 'clear form');
     a.eq(op.patch.missing, false);
     a.eq(op.patch.late, false);
+    a.eq(op.patch.latePolicyStatus, null);
+    // The same whatever status the cell had: an applied Missing or Late goes too.
+    [{ wasExplicitMissing: true }, { wasLate: true }, { latePolicyStatus: 'none' }].forEach((o) => {
+      a.eq(ops().operationFor(ops().parseToken('-'), o).form['submission[late_policy_status]'], null);
+    });
+    // An excusal is taken off explicitly.
+    a.eq(ops().operationFor(ops().parseToken('-'), { wasExcused: true }).form['submission[excuse]'], 'false');
+  });
+
+  test('a clear is confirmed only once Canvas has the status back', () => {
+    const form = ops().operationFor(ops().parseToken('-')).form;
+    a.ok(ops().formSettledIn(form, { entered_grade: null, late_policy_status: null, missing: true }),
+      'back on Canvas rules, showing its automatic Missing');
+    a.ok(!ops().formSettledIn(form, { entered_grade: null, late_policy_status: 'missing' }),
+      'an applied Missing still there');
+    a.ok(!ops().formSettledIn(form, { entered_grade: null, late_policy_status: 'none' }),
+      'still pinned to no status');
   });
 
   test('on a letter-graded assignment, E is the grade E and not Excused', () => {
