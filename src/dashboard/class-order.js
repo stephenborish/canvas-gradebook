@@ -10,10 +10,12 @@
  * ready on Sunday evening.
  *
  * A course the teacher does not teach that day (an A/B rotation, a lab day)
- * goes to the very end of the list, ordered by when it next meets. Courses
- * the calendar never names (an advisory, a sandbox) sit between the two, in
- * Canvas's own order - there is no telling whether they meet. Calendar
- * events that name no course (lunch, a duty, a meeting) are simply ignored.
+ * comes after that day's classes, ordered by when it next meets. Courses the
+ * calendar never names within LOOKAHEAD_DAYS (a course whose semester has not
+ * started, an advisory, a sandbox) go to the very end, in Canvas's own order:
+ * a class that meets later this week is one the teacher is teaching now, and
+ * one the calendar never shows likely is not. Calendar events that name no
+ * course (lunch, a duty, a meeting) are simply ignored.
  *
  * A card the teacher locked (opts.pins: "Always first" / "Always last" - a
  * homework block the calendar puts first every day, say) keeps that place
@@ -112,14 +114,14 @@
     var position = Object.create(null);
     list.forEach(function (c, i) { position[c.id] = i; });
     var pins = opts.pins || {};
-    // -1: locked first, 0: meets that day, 1: the calendar never names it,
-    // 2: meets another day, 3: locked last.
+    // -1: locked first, 0: meets that day, 1: meets another day,
+    // 2: the calendar never names it, 3: locked last.
     function group(id) {
       if (pins[id] === 'first') return -1;
       if (pins[id] === 'last') return 3;
       var slot = slots[id];
-      if (!slot) return 1;
-      return slot.offset === 0 ? 0 : 2;
+      if (!slot) return 2;
+      return slot.offset === 0 ? 0 : 1;
     }
     var order = list.map(function (c) { return c.id; }).sort(function (a, b) {
       var ga = group(a), gb = group(b);

@@ -57,11 +57,11 @@ const COURSES = [
 ];
 
 suite('dashboard: the order the day’s classes meet', (test) => {
-  test('the first class of the day is first; a course not taught that day is last of all', () => {
+  test('the first class of the day is first; a course the calendar never names is last of all', () => {
     const CGP = load();
     const p = CGP.classOrder.plan(OCC, COURSES, { tz: NY, now: at('2026-11-30') });
     a.eq(p.day, '2026-11-30');
-    a.deep(p.order, ['2', '3', '1', '4', '5'], 'Bio 8:05, Physics 9:10, Chem 12:30, then Advisory (never named), then Spanish (not taught Monday)');
+    a.deep(p.order, ['2', '3', '1', '5', '4'], 'Bio 8:05, Physics 9:10, Chem 12:30, then Spanish (not taught Monday), then Advisory (never named)');
     a.eq(p.slots['2'].start, '08:05');
     a.eq(p.slots['5'].offset, 1, 'Spanish next meets the day after');
     a.ok(!p.slots['4'], 'a course the calendar never names has no time');
@@ -83,7 +83,7 @@ suite('dashboard: the order the day’s classes meet', (test) => {
     a.deep(p.order, ['1', '2', '3', '4', '5'], 'nothing matched: Canvas order, unchanged');
   });
 
-  test('several courses not taught today all go to the end, the soonest-meeting first', () => {
+  test('courses not taught today follow today\'s, the soonest-meeting first; never-named ones last', () => {
     const CGP = load();
     const occ = [
       { d: '2026-11-30', s: '10:00', e: '10:45', z: NY, t: 'Physics' },
@@ -91,7 +91,28 @@ suite('dashboard: the order the day’s classes meet', (test) => {
       { d: '2026-12-01', s: '13:00', e: '13:45', z: NY, t: 'Spanish 3' }
     ];
     const p = CGP.classOrder.plan(occ, COURSES, { tz: NY, now: at('2026-11-30') });
-    a.deep(p.order, ['3', '2', '4', '5', '1'], 'Physics today; Bio, Advisory never named; Spanish (Tue) then Chem (Wed) last');
+    a.deep(p.order, ['3', '5', '1', '2', '4'], 'Physics today; Spanish (Tue) then Chem (Wed); Bio, Advisory never named, last');
+  });
+
+  test('a course whose semester has not started goes after the classes that meet later in the week', () => {
+    const CGP = load();
+    // A Saturday: Monday has the Integrated Science sections, Tuesday the AP
+    // Bio ones, and the second-semester course is not on the calendar yet.
+    const occ = [
+      { d: '2026-12-07', s: '12:30', e: '13:35', z: NY, t: 'Integrated Science I - 3' },
+      { d: '2026-12-07', s: '13:45', e: '14:50', z: NY, t: 'Integrated Science I - 4' },
+      { d: '2026-12-08', s: '08:55', e: '10:00', z: NY, t: 'AP Biology - 2' },
+      { d: '2026-12-08', s: '13:00', e: '14:05', z: NY, t: 'AP Biology - 1' }
+    ];
+    const list = [
+      { id: 'm', names: ['Modern Medicine (Honors) - 1'] },
+      { id: 'b1', names: ['AP Biology - 1'] },
+      { id: 'b2', names: ['AP Biology - 2'] },
+      { id: 'i3', names: ['Integrated Science I - 3'] },
+      { id: 'i4', names: ['Integrated Science I - 4'] }
+    ];
+    const p = CGP.classOrder.plan(occ, list, { tz: NY, now: at('2026-12-05') });
+    a.deep(p.order, ['i3', 'i4', 'b2', 'b1', 'm']);
   });
 
   test('a meeting that names two courses equally well gives both its time', () => {
@@ -117,7 +138,7 @@ suite('dashboard: the order the day’s classes meet', (test) => {
     const free = CGP.classOrder.plan(occ, list, { tz: NY, now: at('2026-11-30') });
     a.eq(free.order[0], '6', 'by class time it would be first');
     const p = CGP.classOrder.plan(occ, list, { tz: NY, now: at('2026-11-30'), pins: { 6: 'last' } });
-    a.deep(p.order, ['2', '3', '1', '4', '5', '6']);
+    a.deep(p.order, ['2', '3', '1', '5', '4', '6']);
     a.eq(p.slots['6'].start, '07:30', 'its time is still known');
   });
 
