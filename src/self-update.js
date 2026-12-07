@@ -118,15 +118,17 @@ export const KEEP_AWAKE_MAX_MS = 45 * 60 * 1000;
 export function createSelfUpdater(chrome, now = () => Date.now(), timers = {}) {
   const every = timers.setInterval || ((fn, ms) => setInterval(fn, ms));
   const stopEvery = timers.clearInterval || ((id) => clearInterval(id));
-  let awake = null;   // {id, since} while the worker is kept awake
+  let awake = null;   // {id} while the worker is kept awake
+  let holdingSince = null;   // when this hold-back began (kept across sleepAgain)
   let reloading = false;   // reload() called: overlapping re-checks do nothing
   function stayAwake() {
-    if (awake) {
-      if (now() - awake.since < KEEP_AWAKE_MAX_MS) return;
+    if (holdingSince === null) holdingSince = now();
+    if (now() - holdingSince >= KEEP_AWAKE_MAX_MS) {
       sleepAgain();   // past the limit: the alarm alone from here on
       return;
     }
-    awake = { since: now(), id: every(() => reloadWhenIdle(), KEEP_AWAKE_MS) };
+    if (awake) return;
+    awake = { id: every(() => reloadWhenIdle(), KEEP_AWAKE_MS) };
   }
   function sleepAgain() {
     if (awake) { stopEvery(awake.id); awake = null; }
@@ -212,6 +214,7 @@ export function createSelfUpdater(chrome, now = () => Date.now(), timers = {}) {
     if (!state.pendingVersion || state.pendingVersion === current) {
       if (state.pendingVersion) clearReloadAlarm();
       sleepAgain();
+      holdingSince = null;
       return false;
     }
     if (await copyRunning()) {
@@ -223,6 +226,7 @@ export function createSelfUpdater(chrome, now = () => Date.now(), timers = {}) {
     if (reloading) return true;
     reloading = true;
     sleepAgain();
+    holdingSince = null;
     clearReloadAlarm();
     chrome.runtime.reload();
     return true;

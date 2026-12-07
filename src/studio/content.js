@@ -64,7 +64,8 @@
     var origin = canvasOrigin();
     var runtime = typeof chrome !== 'undefined' && chrome.runtime;
     if (!origin || window.top === window || !runtime || typeof runtime.sendMessage !== 'function') return Promise.resolve(null);
-    topCheck = new Promise(function (resolve) {
+    var failed = false;
+    var check = new Promise(function (resolve) {
       try {
         runtime.sendMessage({ type: TOP_MESSAGE }, function (answer) {
           if (runtime.lastError || !answer || typeof answer !== 'object') { topCheck = null; resolve(null); return; }
@@ -74,9 +75,11 @@
           if (!ok) topCheck = null;
           resolve(ok ? origin : null);
         });
-      } catch (e) { topCheck = null; resolve(null); }
+      } catch (e) { failed = true; topCheck = null; resolve(null); }
     });
-    return topCheck;
+    // A synchronous throw above is not kept: asked again next time.
+    if (!failed) topCheck = check;
+    return check;
   }
 
   /* ------------------------------------------------- what Studio loaded */

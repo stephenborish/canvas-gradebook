@@ -117,6 +117,11 @@ suite('self-update', (test) => {
     g.local['cgp.sections.job.j2'].claimedAt = t2;
     await u2.reloadWhenIdle();
     a.eq(timers2[0].on, false, 'past the limit, the minute alarm alone');
+    // The next minute alarm finds the copy still claimed: no fresh 45 minutes.
+    t2 += 60000;
+    g.local['cgp.sections.job.j2'].claimedAt = t2;
+    await u2.reloadWhenIdle();
+    a.eq(timers2.length, 1, 'not kept awake again after the limit');
   });
 
   test('a job no tab is working on (a closed tab\'s) does not hold the update back', async () => {
