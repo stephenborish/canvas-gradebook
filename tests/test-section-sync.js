@@ -525,9 +525,14 @@ suite('copy to sections: the copy runner', (test) => {
     a.ok(/was updated while Canvas was copying/.test(r.error), r.error);
     a.not(api.calls.some((x) => x[0] === 'putDates' || x[0] === 'publish'), 'nothing more written to Canvas');
     a.eq(Object.keys(store.mem).filter((k) => k.indexOf('cgp.sections.job.') === 0).length, 1, 'the job is kept');
-    // The next page (the new version) finishes it, once.
+    // The next page (the new version) finishes it, once. Canvas has finished
+    // copying by then: resumePending waits on Canvas for 1 ms only, so a copy
+    // still running would rightly be left pending (and on a slow machine it
+    // was - the sleep below keeps this test honest about that).
+    api.db.pollsUntilDone = 0;
     const later = copier(api, store);
     later.now = () => Date.now() + 3 * 60 * 1000;
+    later.sleep = () => new Promise((r) => setTimeout(r, 5));
     const done = await later.resumePending();
     a.eq(done.length, 1);
     a.ok(done[0].result.ok, done[0].result.error);
