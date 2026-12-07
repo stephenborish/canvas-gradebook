@@ -829,8 +829,16 @@
               // (self-update.js BUSY_FRESH_MS).
               var beat = setInterval(function () { if (!self.isOrphaned()) self.saveJob(job); }, CLAIM_MS / 2);
               var stop = function () { clearInterval(beat); };
-              return self.finish(task, destId, mapping, result, step).then(function () { stop(); return settle(i, false); }, function (err) {
+              return self.finish(task, destId, mapping, result, step, { job: job }).then(function () { stop(); return settle(i, false); }, function (err) {
                 stop();
+                if (err && err.orphaned) {
+                  // Cut off part way: left for the next course page, which
+                  // sets the copy up again from the top.
+                  result.ok = false;
+                  result.pending = true;
+                  result.error = ORPHANED_MSG;
+                  return settle(i, true);
+                }
                 // finish() reports Canvas's refusals as warnings; anything
                 // reaching here is a bug, and must not stop the other items.
                 result.ok = false;
@@ -941,20 +949,34 @@
   };
 
   /* Steps 4+: everything the section gets on top of Canvas's copy. */
-  P.finish = function (task, destId, mapping, result, onStep) {
+  /* opts.job: this setup belongs to a saved job (runBatch). Then a tab cut
+   * off from the extension part way through (an update or a reload) stops
+   * between steps, rejecting with orphanedError: it can no longer save or
+   * drop the job, so the next course page will set the copy up anyway, and
+   * every write made here after the cut-off is one made twice. Each step
+   * writes the values it wants rather than adding to what is there, so
+   * starting again from the top is safe. */
+  P.finish = function (task, destId, mapping, result, onStep, opts) {
     var self = this;
     var sync = S();
     var item = task.item;
+    var guarded = !!(opts && opts.job);
+    function stopIfOrphaned(value) {
+      if (guarded && self.isOrphaned()) return Promise.reject(orphanedError());
+      return value;
+    }
     result.destId = String(destId);
     result.url = sync.itemHtmlPath(task.destCourseId, item.type, destId);
 
     onStep('Setting dates');
-    return this.applyDates(task.destCourseId, item, destId, task.dates || {}, result).then(function (dates) {
+    return Promise.resolve().then(stopIfOrphaned).then(function () {
+      return self.applyDates(task.destCourseId, item, destId, task.dates || {}, result);
+    }).then(function (dates) {
       // How the item's own dates went (a retry sets only those).
       result.dates = dates;
       // A module's items: their dates, found through the same mapping.
       return (task.children || []).reduce(function (p, child) {
-        return p.then(function () {
+        return p.then(stopIfOrphaned).then(function () {
           var childDest = sync.destIdFor(mapping, child.type, child.id);
           if (!childDest) {
             result.warnings.push('“' + (child.title || child.type) + '” was not found in the copy, so its dates were not set.');
@@ -965,11 +987,11 @@
           });
         });
       }, Promise.resolve());
-    }).then(function () {
+    }).then(stopIfOrphaned).then(function () {
       if (item.type === 'module') return self.publishModule(task, destId, result);
       if (!sync.TYPES[item.type].body) return null;
       onStep('Class note');
-      return self.applyNoteAndPublish(task, destId, result);
+      return self.applyNoteAndPublish(task, destId, result, stopIfOrphaned);
     }).then(function () {
       result.ok = !result.error;
       return result;
@@ -1079,8 +1101,10 @@
     }, function () { return null; });
   };
 
-  P.applyNoteAndPublish = function (task, destId, result) {
+  /* check (optional): run before the publishing step; rejecting stops it. */
+  P.applyNoteAndPublish = function (task, destId, result, check) {
     var self = this;
+    check = check || function (v) { return v; };
     var sync = S();
     var item = task.item;
     return this.api.sectionItem(task.destCourseId, item.type, destId).then(function (o) {
@@ -1113,7 +1137,7 @@
       if (item.type !== 'announcement' && !keepState) {
         var want = task.publish === 'published' ? true : (task.publish === 'unpublished' ? false : !!item.published);
         if (d.published !== undefined && !!d.published !== want) {
-          steps = steps.then(function () {
+          steps = steps.then(check).then(function () {
             return self.api.setItemPublished(task.destCourseId, item.type, destId, want).then(null, function (err) {
               result.warnings.push((want ? 'Not published' : 'Still published') + ' in this class: ' +
                 describe(err, 'Canvas refused') + (want ? '' : ' (Canvas keeps work that students have submitted published.)'));

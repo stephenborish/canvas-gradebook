@@ -539,6 +539,66 @@ suite('copy to sections: the copy runner', (test) => {
     a.eq(api.calls.filter((x) => x[0] === 'putDates').length, 1);
   });
 
+  test('cut off part way through setting the copy up: stops between steps, and the next page sets it up from the top', async () => {
+    let api;
+    let orphaned = false;
+    api = fakeCanvas({ onComplete: (dest) => landCopy(api, dest, '705', '<p>Do the lab.</p>') });
+    // The dates are written, then the extension is updated.
+    const put = api.putDateDetails;
+    api.putDateDetails = function () { const r = put.apply(this, arguments); orphaned = true; return r; };
+    const store = memStore();
+    const c = copier(api, store);
+    c.isOrphaned = () => orphaned;
+    const task = { srcCourseId: '11', destCourseId: '22', item: ASSIGNMENT, mode: 'copy',
+      dates: { due_at: '2026-03-04T13:00:00.000Z', unlock_at: null, lock_at: null }, note: 'Period 3 only', publish: 'unpublished' };
+    const r = await c.run(task);
+    a.ok(r.pending && !r.ok, JSON.stringify(r));
+    a.ok(/was updated while Canvas was copying/.test(r.error), r.error);
+    a.eq(api.calls.filter((x) => x[0] === 'putDates').length, 1, 'the dates went out before the cut-off');
+    a.not(api.calls.some((x) => x[0] === 'html' || x[0] === 'publish'), 'nothing written after it');
+    a.eq(Object.keys(store.mem).filter((k) => k.indexOf('cgp.sections.job.') === 0).length, 1, 'the job is kept');
+    // The next page (the new version) sets it up again, all of it.
+    orphaned = false;
+    api.putDateDetails = put;
+    const later = copier(api, store);
+    later.now = () => Date.now() + 3 * 60 * 1000;
+    later.sleep = () => new Promise((res) => setTimeout(res, 5));
+    const done = await later.resumePending();
+    a.eq(done.length, 1);
+    a.ok(done[0].result.ok, done[0].result.error);
+    a.ok(api.calls.some((x) => x[0] === 'html' && /Period 3 only/.test(x[4])), 'the note');
+    a.ok(api.calls.some((x) => x[0] === 'publish' && x[4] === false), 'the publishing');
+    a.eq(Object.keys(store.mem).filter((k) => k.indexOf('cgp.sections.job.') === 0).length, 0);
+  });
+
+  test('cut off between the class note and publishing: publishing waits for the next page', async () => {
+    let api;
+    let orphaned = false;
+    api = fakeCanvas({ onComplete: (dest) => landCopy(api, dest, '705', '<p>Do the lab.</p>') });
+    const html = api.setItemHtml;
+    api.setItemHtml = function () { const r = html.apply(this, arguments); orphaned = true; return r; };
+    const store = memStore();
+    const c = copier(api, store);
+    c.isOrphaned = () => orphaned;
+    const r = await c.run({ srcCourseId: '11', destCourseId: '22', item: ASSIGNMENT, mode: 'copy',
+      dates: {}, note: 'Period 3 only', publish: 'unpublished' });
+    a.ok(r.pending, JSON.stringify(r));
+    a.not(api.calls.some((x) => x[0] === 'publish'));
+    a.eq(Object.keys(store.mem).filter((k) => k.indexOf('cgp.sections.job.') === 0).length, 1);
+  });
+
+  test('a copy kept as that section\'s own (no saved job) is not stopped part way', async () => {
+    let api;
+    api = fakeCanvas({ onComplete: (dest) => landCopy(api, dest, '705', '<p>Do the lab.</p>') });
+    landCopy(api, '22', '705', '<p>Do the lab.</p>');
+    const c = copier(api, memStore());
+    c.isOrphaned = () => true;
+    const r = await c.runKeep({ srcCourseId: '11', destCourseId: '22', destId: '705', item: ASSIGNMENT, mode: 'keep',
+      dates: { due_at: '2026-03-04T13:00:00.000Z', unlock_at: null, lock_at: null }, note: '', publish: 'match' });
+    a.not(r.pending);
+    a.eq(api.calls.filter((x) => x[0] === 'putDates').length, 1);
+  });
+
   test('cut off before the copy is set up: each item waits for the next page, none is set up here', async () => {
     let api;
     let orphaned = false;
