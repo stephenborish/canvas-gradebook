@@ -12,12 +12,12 @@ const { suite, assert: a } = require('./harness');
 const MODULE = pathToFileURL(path.join(__dirname, '..', 'src', 'self-update.js')).href;
 
 function fakeChrome(opts) {
-  const o = Object.assign({ origins: ['*://*.instructure.com/*'] }, opts);
+  const o = Object.assign({ origins: ['https://*.instructure.com/*'] }, opts);
   const local = {};
   const calls = { reload: 0, check: 0, injected: [], alarms: [] };
   let alarm = o.existingAlarm || null;
   const store = (bag) => ({
-    get: async (k) => (k in bag ? { [k]: bag[k] } : {}),
+    get: async (k) => (k === null ? Object.assign({}, bag) : k in bag ? { [k]: bag[k] } : {}),
     set: async (obj) => { Object.assign(bag, obj); }
   });
   const chrome = {
@@ -36,6 +36,7 @@ function fakeChrome(opts) {
     alarms: {
       get: async () => alarm,
       create: (name, info) => { alarm = { name, info }; calls.alarms.push(name); },
+      clear: async (name) => { calls.cleared = (calls.cleared || []).concat(name); return true; },
       onAlarm: { addListener(fn) { calls.onAlarm = fn; } }
     },
     runtime: {
@@ -50,6 +51,103 @@ function fakeChrome(opts) {
 }
 
 suite('self-update', (test) => {
+  test('an update waits while a copy to other classes is running, then installs', async () => {
+    const { createSelfUpdater, BUSY_FRESH_MS } = await import(MODULE);
+    const f = fakeChrome();
+    let t = 1000000;
+    // A tab copying right now: its job's claim was refreshed a moment ago.
+    f.local['cgp.sections.job.j1'] = { id: 'j1', claimedAt: t - 30000 };
+    const u = createSelfUpdater(f.chrome, () => t);
+    u.start();
+    a.eq(await u.onUpdateAvailable({ version: '1.40.0' }), false);
+    a.eq(f.calls.reload, 0, 'not while the copy runs');
+    a.ok(f.calls.alarms.includes('cgp.updateReload'), 'tried again later');
+    // Still copying a minute later (the claim is refreshed every minute).
+    t += 60000;
+    f.local['cgp.sections.job.j1'].claimedAt = t - 10000;
+    f.calls.onAlarm({ name: 'cgp.updateReload' });
+    await new Promise((r) => setTimeout(r, 10));
+    a.eq(f.calls.reload, 0);
+    // The copy finished and removed its job.
+    delete f.local['cgp.sections.job.j1'];
+    t += 60000;
+    f.calls.onAlarm({ name: 'cgp.updateReload' });
+    await new Promise((r) => setTimeout(r, 10));
+    a.eq(f.calls.reload, 1, 'installed once nothing is running');
+    a.ok(BUSY_FRESH_MS >= 2 * 60000, 'longer than the claim refresh interval');
+  });
+
+  test('while the update is held back the service worker is kept awake, then let sleep', async () => {
+    const { createSelfUpdater, KEEP_AWAKE_MS, KEEP_AWAKE_MAX_MS } = await import(MODULE);
+    const f = fakeChrome();
+    let t = 1000000;
+    const timers = [];
+    const fake = {
+      setInterval: (fn, ms) => { timers.push({ fn, ms, on: true }); return timers.length - 1; },
+      clearInterval: (id) => { timers[id].on = false; }
+    };
+    f.local['cgp.sections.job.j1'] = { id: 'j1', claimedAt: t };
+    const u = createSelfUpdater(f.chrome, () => t, fake);
+    await u.onUpdateAvailable({ version: '1.40.0' });
+    a.eq(timers.length, 1, 'kept awake: Chrome would install the update itself once the worker idles');
+    a.eq(timers[0].ms, KEEP_AWAKE_MS);
+    a.ok(KEEP_AWAKE_MS < 30000, 'well inside Chrome\'s 30-second idle limit');
+    // Each tick re-checks (reading storage, which also resets the idle timer).
+    t += KEEP_AWAKE_MS;
+    f.local['cgp.sections.job.j1'].claimedAt = t;
+    await timers[0].fn();
+    a.eq(timers.length, 1, 'one keep-awake, not one per tick');
+    a.eq(f.calls.reload, 0);
+    delete f.local['cgp.sections.job.j1'];
+    await timers[0].fn();
+    await new Promise((r) => setTimeout(r, 10));
+    a.eq(f.calls.reload, 1);
+    a.eq(timers[0].on, false, 'stopped once it reloads');
+    // A copy that never ends: kept awake no longer than the limit.
+    const g = fakeChrome();
+    let t2 = 1000000;
+    const timers2 = [];
+    g.local['cgp.sections.job.j2'] = { id: 'j2', claimedAt: t2 };
+    const u2 = createSelfUpdater(g.chrome, () => t2, {
+      setInterval: (fn) => { timers2.push({ fn, on: true }); return timers2.length - 1; },
+      clearInterval: (id) => { timers2[id].on = false; }
+    });
+    await u2.onUpdateAvailable({ version: '1.40.0' });
+    t2 += KEEP_AWAKE_MAX_MS + 1;
+    g.local['cgp.sections.job.j2'].claimedAt = t2;
+    await u2.reloadWhenIdle();
+    a.eq(timers2[0].on, false, 'past the limit, the minute alarm alone');
+    // The next minute alarm finds the copy still claimed: no fresh 45 minutes.
+    t2 += 60000;
+    g.local['cgp.sections.job.j2'].claimedAt = t2;
+    await u2.reloadWhenIdle();
+    a.eq(timers2.length, 1, 'not kept awake again after the limit');
+  });
+
+  test('a job no tab is working on (a closed tab\'s) does not hold the update back', async () => {
+    const { createSelfUpdater, BUSY_FRESH_MS } = await import(MODULE);
+    const f = fakeChrome();
+    const t = 5000000;
+    f.local['cgp.sections.job.old'] = { id: 'old', claimedAt: t - BUSY_FRESH_MS - 1 };
+    f.local['cgp.sections.fp.x'] = { claimedAt: t };   // not a job
+    await createSelfUpdater(f.chrome, () => t).onUpdateAvailable({ version: '1.40.0' });
+    a.eq(f.calls.reload, 1);
+  });
+
+  test('once the new version is installed, a late reload alarm reloads nothing', async () => {
+    const { createSelfUpdater } = await import(MODULE);
+    const f = fakeChrome({ version: '1.40.0' });
+    f.local['cgp.update'] = { pendingVersion: '1.40.0' };
+    a.eq(await createSelfUpdater(f.chrome).reloadWhenIdle(), false);
+    a.eq(f.calls.reload, 0);
+    const g = fakeChrome({ version: '1.40.0' });
+    g.local['cgp.update'] = { pendingVersion: '?' };
+    await createSelfUpdater(g.chrome).afterUpdate({ reason: 'update', previousVersion: '1.39.0' });
+    a.eq(g.local['cgp.update'].pendingVersion, null, 'the update clears what was waiting');
+    a.eq(await createSelfUpdater(g.chrome).reloadWhenIdle(), false);
+    a.eq(g.calls.reload, 0);
+  });
+
   test('a downloaded update reloads the extension', async () => {
     const { createSelfUpdater } = await import(MODULE);
     const f = fakeChrome();
@@ -63,6 +161,15 @@ suite('self-update', (test) => {
     const f = fakeChrome({ origins: ['*://*.instructure.com/*', '*://canvas.school.edu/*', '*://*/*'] });
     await createSelfUpdater(f.chrome).onTabUpdated(1, { status: 'complete' }, { url: 'https://canvas.school.edu/courses/9' });
     a.eq(f.calls.check, 1);
+  });
+
+  test('an http page is not a Canvas page (Canvas works over https only)', async () => {
+    const { createSelfUpdater } = await import(MODULE);
+    const f = fakeChrome({ origins: ['https://*.instructure.com/*', '*://canvas.school.edu/*'] });
+    const u = createSelfUpdater(f.chrome);
+    await u.onTabUpdated(1, { status: 'complete' }, { url: 'http://canvas.school.edu/courses/9' });
+    await u.onTabUpdated(2, { status: 'complete' }, { url: 'http://school.instructure.com/courses/9' });
+    a.eq(f.calls.check, 0);
   });
 
   test('a class-schedule calendar site granted as https://host/* is not a Canvas domain', async () => {
@@ -162,7 +269,7 @@ suite('self-update', (test) => {
       origins: ['*://*.instructure.com/*', '*://canvas.school.edu/*'] });
     const told = await createSelfUpdater(f.chrome, () => 9e12).afterUpdate({ reason: 'update', previousVersion: '1.30.0' });
     a.eq(told, 2);
-    a.deep(f.calls.query.url, ['*://*.instructure.com/courses/*', '*://canvas.school.edu/courses/*'], 'Canvas course tabs only');
+    a.deep(f.calls.query.url, ['https://*.instructure.com/courses/*', 'https://canvas.school.edu/courses/*'], 'Canvas course tabs only, https only');
     a.eq(f.calls.injected[0].func, showUpdatedNotice);
     a.deep(f.calls.injected[0].args, ['1.31.0']);
     a.eq(f.calls.injected[0].target.allFrames, undefined, 'top frame only');

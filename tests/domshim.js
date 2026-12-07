@@ -207,7 +207,10 @@ Object.defineProperty(FakeElement.prototype, 'isConnected', {
 });
 
 Object.defineProperty(FakeElement.prototype, 'textContent', {
-  get: function () { return this._text || ''; },
+  // As in a real DOM: the element's own text and then its descendants'.
+  get: function () {
+    return (this._text || '') + (this.children || []).map(function (c) { return c.textContent; }).join('');
+  },
   set: function (v) { this._text = String(v); this.children = []; }
 });
 

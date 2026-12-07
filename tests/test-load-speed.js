@@ -347,11 +347,12 @@ suite('load speed: frames inside a course page', (test) => {
     const bg = fs.readFileSync(path.join(ROOT, 'src/background.js'), 'utf8');
     a.ok(bg.includes("import './frame-gate.js'"), 'background shares the gate’s file list');
     a.ok(/msg\.type === FrameGate\.MESSAGE[\s\S]*executeScript[\s\S]*files: FrameGate\.FILES/.test(bg), 'background injects on request');
-    a.ok(/const page = \{[^}]*allFrames: false/.test(bg), 'self-hosted Canvas: the page scripts in the page only');
+    const dyn = fs.readFileSync(path.join(ROOT, 'src/dynamic-scripts.js'), 'utf8');
+    a.ok(/const page = \{[^}]*allFrames: false/.test(dyn), 'self-hosted Canvas: the page scripts in the page only');
     ['DYNAMIC_ID', 'DYNAMIC_GRADING_ID', 'DYNAMIC_BOOT_ID'].forEach((id) => {
-      a.ok(new RegExp('Object\\.assign\\(\\{ id: ' + id + ',[^\\n]*\\}, page\\)').test(bg), id + ' uses the page-only options');
+      a.ok(new RegExp('Object\\.assign\\(\\{ id: ' + id + ',[^\\n]*\\}, page\\)').test(dyn), id + ' uses the page-only options');
     });
-    a.ok(/id: DYNAMIC_FRAME_ID,[\s\S]*?js: FRAME_JS,[\s\S]*?allFrames: true/.test(bg), 'self-hosted Canvas: the gate in frames');
+    a.ok(/id: DYNAMIC_FRAME_ID,[\s\S]*?js: FRAME_JS,[\s\S]*?allFrames: true/.test(dyn), 'self-hosted Canvas: the gate in frames');
   });
 
   test('every stylesheet rule is scoped to a cgp- class, so frames lose nothing without them', () => {

@@ -11,7 +11,7 @@
     "alarms"
   ],
   "host_permissions": [
-    "*://*.instructure.com/*",
+    "https://*.instructure.com/*",
     "https://*.instructuremedia.com/*"
   ],
   "optional_host_permissions": [
@@ -43,7 +43,7 @@
   "content_scripts": [
     {
       "matches": [
-        "*://*.instructure.com/courses/*/gradebook*"
+        "https://*.instructure.com/courses/*/gradebook*"
       ],
       "js": [
         "src/page/write-watch.js"
@@ -53,10 +53,10 @@
     },
     {
       "matches": [
-        "*://*.instructure.com/courses/*/gradebook*"
+        "https://*.instructure.com/courses/*/gradebook*"
       ],
       "exclude_matches": [
-        "*://*.instructure.com/courses/*/gradebook/speed_grader*"
+        "https://*.instructure.com/courses/*/gradebook/speed_grader*"
       ],
       "js": [
         "src/page/env-bridge.js"
@@ -66,7 +66,7 @@
     },
     {
       "matches": [
-        "*://*.instructure.com/courses/*"
+        "https://*.instructure.com/courses/*"
       ],
       "js": [
         "src/core/util.js",
@@ -98,7 +98,7 @@
     },
     {
       "matches": [
-        "*://*.instructure.com/courses/*/gradebook*"
+        "https://*.instructure.com/courses/*/gradebook*"
       ],
       "js": [
         "src/core/grade-ops.js",
@@ -147,7 +147,7 @@
     },
     {
       "matches": [
-        "*://*.instructure.com/courses/*"
+        "https://*.instructure.com/courses/*"
       ],
       "js": [
         "src/gradebook/content.js"
@@ -156,8 +156,8 @@
     },
     {
       "matches": [
-        "*://*.instructure.com/",
-        "*://*.instructure.com/?*"
+        "https://*.instructure.com/",
+        "https://*.instructure.com/?*"
       ],
       "js": [
         "src/core/util.js",
@@ -176,7 +176,7 @@
     },
     {
       "matches": [
-        "*://*.instructure.com/courses/*"
+        "https://*.instructure.com/courses/*"
       ],
       "js": [
         "src/frame-gate.js"
@@ -187,7 +187,7 @@
     },
     {
       "matches": [
-        "*://*.instructure.com/*sessions/*"
+        "https://*.instructure.com/*sessions/*"
       ],
       "js": [
         "src/core/util.js",
@@ -199,8 +199,8 @@
     },
     {
       "matches": [
-        "*://*.instructure.com/accounts/*/external_tools/*",
-        "*://*.instructure.com/users/*/external_tools/*"
+        "https://*.instructure.com/accounts/*/external_tools/*",
+        "https://*.instructure.com/users/*/external_tools/*"
       ],
       "js": [
         "src/core/util.js",

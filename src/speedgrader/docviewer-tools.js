@@ -26,12 +26,21 @@
  *
  *  - C picks DocViewer's Point (comment) tool, when the teacher is not typing.
  *
- *  - Deleting an annotation without the clicks: Delete (or Backspace) with
- *    a pin's pop-up open, a red trash button on that pop-up, and a trash
- *    button beside a pin when it is pointed at. Each presses DocViewer's own
- *    Delete (opening its menu first, when Delete is in one) and then the
- *    Delete / Yes of its "are you sure?" box. Only a Delete inside a pop-up
- *    over the page is ever pressed.
+ *  - Deleting an annotation with fewer clicks. Each presses DocViewer's own
+ *    Delete (opening its menu first, when Delete is in one); only a Delete
+ *    inside a pop-up over the page is ever pressed. A deleted annotation
+ *    cannot be brought back, so:
+ *      - the Delete key (not Backspace, which is pressed by habit after
+ *        typing) leaves DocViewer's own "are you sure?" box for the teacher
+ *        to answer;
+ *      - a red trash button on an open pop-up, and one beside a pin when it
+ *        is pointed at, are deliberate clicks on a button that says what it
+ *        does, so they also answer that box - but only a box that appeared
+ *        after the Delete, asks about deleting, and only with its Delete /
+ *        Remove / Yes button;
+ *      - the trash beside a pin opens that pin first and deletes only a
+ *        pop-up that opened for it, never one that was already open (which
+ *        may be another pin's).
  *
  *  - With diagnostics on, where a new pin lands against where the page was
  *    clicked, and the markup around it (docviewer.pinPlaced).
@@ -63,7 +72,10 @@
   var CANCEL = /^\s*(cancel|close|discard|delete)\s*$/i;
   var DELETE = /^\s*(delete|remove|trash)(\s+(this\s+)?(annotation|comment|point|pin|mark|reply))?\s*$/i;
   var MORE = /^\s*(more|more options|more actions|options|actions|(annotation|comment) (options|actions|menu)|menu|\u2026|\.\.\.|\u22ee|\u22ef)\s*$/i;
-  var CONFIRM = /^\s*(delete|remove|yes|ok|confirm|yes,? delete( it)?)\s*$/i;
+  // The button of an "are you sure?" box that deletes, and the question
+  // such a box asks: a box that asks nothing about deleting is never answered.
+  var CONFIRM = /^\s*(delete|remove|yes|yes,? delete( it)?|yes,? remove( it)?)\s*$/i;
+  var CONFIRM_QUESTION = /\b(delete|remove)\b/i;
   var ANNOTATION_HINT = /comment|annotation|reply|\bpoint\b|\bpin\b/i;
   var PIN = /\bpoint\b|\bpin\b|\bcomment\b|\bannotation\b/i;
   var WAIT_MS = 1500;      // for a menu or "are you sure?" box to show
@@ -527,15 +539,16 @@
       }
       return;
     }
-    // Delete / Backspace: the open or selected annotation goes, with no
-    // "are you sure?" to click through.
-    if ((e.key === 'Delete' || e.key === 'Backspace') && !e.ctrlKey && !e.metaKey && !e.altKey &&
+    // Delete: DocViewer's own Delete for the open annotation. Its "are you
+    // sure?" box is left for the teacher to answer: a key pressed by mistake
+    // (the pop-up of a comment just saved stays open) must not delete it.
+    if (e.key === 'Delete' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey &&
         !isTyping(t) && !isTyping(this.doc.activeElement)) {
       var open = this.openAnnotation();
       if (open) {
         e.preventDefault();
         e.stopPropagation();
-        this.deleteAnnotation(open);
+        this.deleteAnnotation(open, { confirm: false });
         if (CGP.diag) CGP.diag.bump('docviewer.deleteByKey');
       }
       return;
@@ -627,19 +640,37 @@
   };
 
   /* Presses DocViewer's own Delete (opening its menu first if Delete is in
-   * one), then the Delete / Yes of the "are you sure?" box, if one shows. */
-  P.deleteAnnotation = function (open) {
+   * one), then - unless opts.confirm is false - the Delete / Yes of the
+   * "are you sure?" box this Delete opens, if one shows and asks about
+   * deleting. */
+  P.deleteAnnotation = function (open, opts) {
     var self = this;
+    // A box's question, without its buttons' own labels (a "Delete" button
+    // would otherwise make any box look like it asks about deleting).
+    var questionOf = function (box) {
+      var text = String(box.textContent || '');
+      Array.prototype.forEach.call(box.querySelectorAll('button, [role="button"]'), function (b) {
+        var label = String(b.textContent || '');
+        // The label's last occurrence: buttons follow the question, and the
+        // question may use the same word ("Delete this annotation?").
+        var at = label ? text.lastIndexOf(label) : -1;
+        if (at >= 0) text = text.slice(0, at) + ' ' + text.slice(at + label.length);
+      });
+      return text;
+    };
+    var confirm = !(opts && opts.confirm === false);
     var DIALOGS = '[role="dialog"], [role="alertdialog"], dialog';
     var press = function (del) {
       // Only an "are you sure?" box that this Delete opens: never one that
       // was already showing.
       var already = Array.prototype.slice.call(self.doc.querySelectorAll(DIALOGS)).filter(visible);
       del.click();
+      if (!confirm) return;
       self.when(function () {
         var dialogs = Array.prototype.slice.call(self.doc.querySelectorAll(DIALOGS));
         for (var i = 0; i < dialogs.length; i++) {
           if (!visible(dialogs[i]) || isOurs(dialogs[i]) || dialogs[i].contains(del) || already.indexOf(dialogs[i]) >= 0) continue;
+          if (!CONFIRM_QUESTION.test(questionOf(dialogs[i]))) continue;
           var yes = self.controls(dialogs[i], CONFIRM)[0];
           if (yes) return yes;
         }
@@ -722,10 +753,22 @@
         b.style.display = 'none';
         if (!target || !target.isConnected) return;
         // Always this pin's own pop-up: one already open may be another
-        // pin's. Opened by a click on the pin, then given a moment to show
-        // this pin's comment before its Delete is pressed.
+        // pin's. The pin is opened by a click, and only a pop-up that was
+        // not open before that click is deleted - so when the click opens
+        // nothing (DocViewer ignored it, or it closed this pin's own pop-up),
+        // nothing is deleted rather than whichever pop-up happens to be open.
+        var before = self.openAnnotation();
+        var beforeBox = before && before.box;
         target.dispatchEvent(new self.win.MouseEvent('click', { bubbles: true, cancelable: true, view: self.win }));
-        setTimeout(function () { self.when(self.openAnnotation, self.deleteAnnotation); }, 200);
+        setTimeout(function () {
+          self.when(function () {
+            var now = self.openAnnotation();
+            // Only a new pop-up box. Where DocViewer reuses one box for every
+            // pin, nothing is deleted: new buttons alone don't prove it is
+            // this pin's (a redraw of the open pin's pop-up makes new ones).
+            return now && now.box !== beforeBox ? now : null;
+          }, self.deleteAnnotation);
+        }, 200);
         if (CGP.diag) CGP.diag.bump('docviewer.deleteByHover');
       });
       this.doc.body.appendChild(b);

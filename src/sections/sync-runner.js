@@ -53,10 +53,16 @@
   function defaultStore() {
     var local = typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local;
     if (local) {
+      // Once the extension is updated or reloaded, this tab's storage calls
+      // throw ("Extension context invalidated") instead of rejecting: turned
+      // into rejections, so every caller's .catch sees them.
+      var call = function (fn) {
+        try { return Promise.resolve(fn()); } catch (e) { return Promise.reject(e); }
+      };
       return {
-        get: function (key) { return local.get(key).then(function (r) { return r || {}; }); },
-        set: function (obj) { return local.set(obj); },
-        remove: function (keys) { return local.remove(keys); }
+        get: function (key) { return call(function () { return local.get(key); }).then(function (r) { return r || {}; }); },
+        set: function (obj) { return call(function () { return local.set(obj); }); },
+        remove: function (keys) { return call(function () { return local.remove(keys); }); }
       };
     }
     var mem = {};
@@ -84,6 +90,22 @@
     this.tabId = Math.random().toString(36).slice(2);
     // Jobs this tab is finishing right now: resumePending leaves them alone.
     this.active = {};
+    // Has this tab been cut off from the extension (updated or reloaded)?
+    this.isOrphaned = opts.isOrphaned || function () {
+      try { return typeof chrome !== 'undefined' && !!chrome.runtime && !chrome.runtime.id; } catch (e) { return true; }
+    };
+  }
+
+  /* A tab cut off from the extension can still reach Canvas, but can no
+   * longer record a copy's progress: carrying on, it would finish a copy
+   * whose job record stays behind, and the next course page would set the
+   * copy up a second time. So it stops at the next safe point and leaves
+   * the job, still saved, for that page to finish (resumePending). */
+  var ORPHANED_MSG = 'Gradebook+ was updated while Canvas was copying this. It will finish setting it up the next time you open a Canvas course page.';
+  function orphanedError() {
+    var e = new Error(ORPHANED_MSG);
+    e.orphaned = true;
+    return e;
   }
 
   var P = SectionCopier.prototype;
@@ -581,7 +603,26 @@
       }
       var job = self.jobFor(tasks, mig.id);
       self.forgetCopies(dest);
-      return self.saveJob(job).then(function () { return self.continueJob(job, results, onStep); });
+      if (self.isOrphaned()) {
+        // Cut off just as Canvas started the copy: its job can't be saved,
+        // so no later page will finish it either. Said so, not promised.
+        results.forEach(function (r) {
+          r.error = 'Gradebook+ was updated just as Canvas started this copy, so it couldn’t finish setting it up. ' +
+            'Check that class: set the copy’s dates and publish it there if needed.';
+        });
+        return results;
+      }
+      return self.saveJob(job).then(function (saved) {
+        if (!saved && self.isOrphaned()) {
+          // Cut off between the check above and the save: nothing saved.
+          results.forEach(function (r) {
+            r.error = 'Gradebook+ was updated just as Canvas started this copy, so it couldn’t finish setting it up. ' +
+              'Check that class: set the copy’s dates and publish it there if needed.';
+          });
+          return results;
+        }
+        return self.continueJob(job, results, onStep);
+      });
     }, function (err) {
       // No answer at all (a lost connection, or a write that timed out -
       // see canvas-api.js WRITE_TIMEOUT_MS): Canvas may well have started
@@ -693,7 +734,8 @@
     job.claimedAt = this.now();
     var v = {};
     v[JOB_PREFIX + job.id] = job;
-    return this.store.set(v).catch(function () { return null; });
+    // true once saved, false when it could not be (never rejects).
+    return this.store.set(v).then(function () { return true; }, function () { return false; });
   };
 
   P.dropJob = function (job) {
@@ -760,6 +802,11 @@
             var task = tasks[i];
             var result = results[i];
             var step = function (s) { onStep(i, s); };
+            if (self.isOrphaned()) {
+              result.pending = true;
+              result.error = ORPHANED_MSG;
+              return settle(i, true);
+            }
             var destId = S().destIdFor(mapping, task.item.type, task.item.id);
             if (!destId) {
               result.error = 'Canvas finished, but didn’t say where the copy is. Check this class before copying again.';
@@ -776,7 +823,22 @@
                 return settle(i, true);
               }
               (issues[i] || []).forEach(function (t) { result.warnings.push('Canvas: ' + t); });
-              return self.finish(task, destId, mapping, result, step).then(function () { return settle(i, false); }, function (err) {
+              // Setting a copy up (dates, children, notes) can take minutes:
+              // the claim is kept fresh meanwhile, so another tab does not
+              // take the job over and an update does not cut this tab off
+              // (self-update.js BUSY_FRESH_MS).
+              var beat = setInterval(function () { if (!self.isOrphaned()) self.saveJob(job); }, CLAIM_MS / 2);
+              var stop = function () { clearInterval(beat); };
+              return self.finish(task, destId, mapping, result, step, { job: job }).then(function () { stop(); return settle(i, false); }, function (err) {
+                stop();
+                if (err && err.orphaned) {
+                  // Cut off part way: left for the next course page, which
+                  // sets the copy up again from the top.
+                  result.ok = false;
+                  result.pending = true;
+                  result.error = ORPHANED_MSG;
+                  return settle(i, true);
+                }
                 // finish() reports Canvas's refusals as warnings; anything
                 // reaching here is a bug, and must not stop the other items.
                 result.ok = false;
@@ -787,7 +849,8 @@
               // The copy could not be read to see whether it is ready: this
               // one waits for a later page, the others carry on.
               result.pending = true;
-              result.error = describe(err, 'Lost track of the copy') + ' Gradebook+ will check on it again later.';
+              result.error = err && err.orphaned ? ORPHANED_MSG
+                : describe(err, 'Lost track of the copy') + ' Gradebook+ will check on it again later.';
               return settle(i, true);
             });
           });
@@ -796,7 +859,8 @@
     }).then(null, function (err) {
       // Canvas could not be asked (a network failure, a throttle, the job's
       // state or mapping refused): the job stays saved to try again later.
-      var msg = describe(err, 'Couldn’t check on Canvas’s copy') + ' Gradebook+ will check again later.';
+      var msg = err && err.orphaned ? ORPHANED_MSG
+        : describe(err, 'Couldn’t check on Canvas’s copy') + ' Gradebook+ will check again later.';
       return all(function (r) {
         if (r.ok || r.error) return;
         r.pending = true;
@@ -839,6 +903,7 @@
     function check() {
       // As in waitFor: a New Quiz can import for minutes, and the claim must
       // stay fresh meanwhile or another tab starts finishing the job too.
+      if (job && self.isOrphaned()) return Promise.reject(orphanedError());
       if (job && self.now() - claimed > CLAIM_MS / 2) { claimed = self.now(); self.saveJob(job); }
       return self.api.sectionItem(task.destCourseId, 'assignment', destId).then(function (o) {
         var st = String((o && o.workflow_state) || '');
@@ -860,6 +925,7 @@
     function check() {
       // Keep this tab's claim on the job fresh, so another tab opened
       // meanwhile does not start finishing it too.
+      if (job && self.isOrphaned()) return Promise.reject(orphanedError());
       if (job && self.now() - claimed > CLAIM_MS / 2) { claimed = self.now(); self.saveJob(job); }
       return self.api.contentMigration(courseId, migrationId).then(function (m) {
         var state = S().migrationState(m);
@@ -883,20 +949,34 @@
   };
 
   /* Steps 4+: everything the section gets on top of Canvas's copy. */
-  P.finish = function (task, destId, mapping, result, onStep) {
+  /* opts.job: this setup belongs to a saved job (runBatch). Then a tab cut
+   * off from the extension part way through (an update or a reload) stops
+   * between steps, rejecting with orphanedError: it can no longer save or
+   * drop the job, so the next course page will set the copy up anyway, and
+   * every write made here after the cut-off is one made twice. Each step
+   * writes the values it wants rather than adding to what is there, so
+   * starting again from the top is safe. */
+  P.finish = function (task, destId, mapping, result, onStep, opts) {
     var self = this;
     var sync = S();
     var item = task.item;
+    var guarded = !!(opts && opts.job);
+    function stopIfOrphaned(value) {
+      if (guarded && self.isOrphaned()) return Promise.reject(orphanedError());
+      return value;
+    }
     result.destId = String(destId);
     result.url = sync.itemHtmlPath(task.destCourseId, item.type, destId);
 
     onStep('Setting dates');
-    return this.applyDates(task.destCourseId, item, destId, task.dates || {}, result).then(function (dates) {
+    return Promise.resolve().then(stopIfOrphaned).then(function () {
+      return self.applyDates(task.destCourseId, item, destId, task.dates || {}, result);
+    }).then(function (dates) {
       // How the item's own dates went (a retry sets only those).
       result.dates = dates;
       // A module's items: their dates, found through the same mapping.
       return (task.children || []).reduce(function (p, child) {
-        return p.then(function () {
+        return p.then(stopIfOrphaned).then(function () {
           var childDest = sync.destIdFor(mapping, child.type, child.id);
           if (!childDest) {
             result.warnings.push('“' + (child.title || child.type) + '” was not found in the copy, so its dates were not set.');
@@ -907,11 +987,11 @@
           });
         });
       }, Promise.resolve());
-    }).then(function () {
+    }).then(stopIfOrphaned).then(function () {
       if (item.type === 'module') return self.publishModule(task, destId, result);
       if (!sync.TYPES[item.type].body) return null;
       onStep('Class note');
-      return self.applyNoteAndPublish(task, destId, result);
+      return self.applyNoteAndPublish(task, destId, result, stopIfOrphaned);
     }).then(function () {
       result.ok = !result.error;
       return result;
@@ -1021,8 +1101,10 @@
     }, function () { return null; });
   };
 
-  P.applyNoteAndPublish = function (task, destId, result) {
+  /* check (optional): run before the publishing step; rejecting stops it. */
+  P.applyNoteAndPublish = function (task, destId, result, check) {
     var self = this;
+    check = check || function (v) { return v; };
     var sync = S();
     var item = task.item;
     return this.api.sectionItem(task.destCourseId, item.type, destId).then(function (o) {
@@ -1055,7 +1137,7 @@
       if (item.type !== 'announcement' && !keepState) {
         var want = task.publish === 'published' ? true : (task.publish === 'unpublished' ? false : !!item.published);
         if (d.published !== undefined && !!d.published !== want) {
-          steps = steps.then(function () {
+          steps = steps.then(check).then(function () {
             return self.api.setItemPublished(task.destCourseId, item.type, destId, want).then(null, function (err) {
               result.warnings.push((want ? 'Not published' : 'Still published') + ' in this class: ' +
                 describe(err, 'Canvas refused') + (want ? '' : ' (Canvas keeps work that students have submitted published.)'));

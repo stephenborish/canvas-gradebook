@@ -131,3 +131,13 @@ export function isCustomCanvasOrigin(origin) {
   const o = String(origin || '');
   return o.startsWith('*://') && !o.includes('instructure.com') && o !== '*://*/*';
 }
+
+/* Where scripts run on a granted Canvas domain: its https pages only. The
+ * permission stays "*://host/*" (that is what tells a Canvas domain from a
+ * calendar's "https://host/*" above, and teachers granted it already), but
+ * Canvas only works over https - its sign-in cookie is never sent over
+ * http - so nothing is injected into an http page. "*://host/*" ->
+ * "https://host/*". */
+export function httpsPattern(origin) {
+  return String(origin || '').replace(/^\*:\/\//, 'https://');
+}

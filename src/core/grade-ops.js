@@ -216,7 +216,14 @@
           display: null
         };
       case KIND.CLEAR: {
-        var clearForm = { 'submission[posted_grade]': '', 'submission[late_policy_status]': 'none' };
+        // Clear puts the cell back exactly as if nobody had graded it: no
+        // grade, no excusal, and no status anyone applied. The status goes
+        // back to Canvas (null), not to "no status" ('none'): 'none' would
+        // pin the submission to no status for good, so work that is past
+        // due and not handed in would never show Missing again, and work
+        // handed in late would never show Late. Handed back, Canvas's own
+        // due-date rules decide, the same as for every untouched cell.
+        var clearForm = { 'submission[posted_grade]': '', 'submission[late_policy_status]': null };
         // An empty posted_grade does not un-excuse a submission: Canvas keeps
         // it excused unless told otherwise, while the cell would read as
         // cleared here until the next reload.
@@ -225,6 +232,8 @@
           kind: parsed.kind,
           summary: 'Cleared',
           form: clearForm,
+          // missing/late are Canvas's to work out now; its answer to the
+          // write (applied by the writer) fills them in.
           patch: { score: null, enteredScore: null, grade: null, missing: false, late: false, excused: false, latePolicyStatus: null, workflowState: 'unsubmitted' },
           display: '\u2013'
         };

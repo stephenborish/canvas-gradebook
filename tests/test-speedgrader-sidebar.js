@@ -226,8 +226,8 @@ suite('content-script lists', (test) => {
 
   test('the grading group runs only on the gradebook and SpeedGrader; the others on every course page', () => {
     const { entries } = pageScripts();
-    a.deep(entries.grading.matches, ['*://*.instructure.com/courses/*/gradebook*']);
-    a.deep(entries.common.matches, ['*://*.instructure.com/courses/*']);
+    a.deep(entries.grading.matches, ['https://*.instructure.com/courses/*/gradebook*']);
+    a.deep(entries.common.matches, ['https://*.instructure.com/courses/*']);
     a.deep(entries.boot.matches, entries.common.matches);
     ['common', 'grading', 'boot'].forEach((k) => a.eq(entries[k].run_at, 'document_idle', k));
   });
