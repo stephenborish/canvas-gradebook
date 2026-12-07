@@ -51,6 +51,30 @@
     return /^https:\/\/[^/]+$/.test(top) ? top : null;
   }
 
+  /* The top page's origin once the service worker has confirmed it is a
+   * Canvas page (studio-roster.js 'cgp.studio.top'), else null. Any site
+   * can frame a Studio page, and canvasOrigin() names whichever site is on
+   * top: nothing is posted to it - the course videos and who watched them
+   * - until the extension has checked. Asked once per frame; an answer
+   * lost to an extension reload is asked again next time. */
+  var TOP_MESSAGE = 'cgp.studio.top';
+  var topCheck = null;
+  function trustedCanvasOrigin() {
+    if (topCheck) return topCheck;
+    var origin = canvasOrigin();
+    var runtime = typeof chrome !== 'undefined' && chrome.runtime;
+    if (!origin || window.top === window || !runtime || typeof runtime.sendMessage !== 'function') return Promise.resolve(null);
+    topCheck = new Promise(function (resolve) {
+      try {
+        runtime.sendMessage({ type: TOP_MESSAGE }, function (answer) {
+          if (runtime.lastError || !answer || typeof answer !== 'object') { topCheck = null; resolve(null); return; }
+          resolve(answer.ok === true && answer.origin === origin ? origin : null);
+        });
+      } catch (e) { topCheck = null; resolve(null); }
+    });
+    return topCheck;
+  }
+
   /* ------------------------------------------------- what Studio loaded */
 
   window.addEventListener('message', function (e) {
@@ -63,7 +87,10 @@
     }
     if (e.source === window && d.source === STUDIO_ANSWER) { onAnswer(d); return; }
     if (e.origin !== canvasOrigin()) return;
-    if (d.source === CANVAS_ASK && e.source === window.top) onCanvasAsk(d);
+    if (d.source === CANVAS_ASK && e.source === window.top) {
+      var from = e.origin;
+      trustedCanvasOrigin().then(function (origin) { if (origin && origin === from) onCanvasAsk(d); });
+    }
   });
 
   /* ------------------------- the gradebook's questions (student overview) */
@@ -81,9 +108,11 @@
   /* Studio's page has signed in: tell the Canvas page we can answer. */
   function onSignedIn(userId) {
     studioUserId = userId || null;
-    var origin = canvasOrigin();
-    if (!origin || window.top === window) return;
-    try { window.top.postMessage({ source: HELLO, type: 'ready' }, origin); } catch (e) { /* ignore */ }
+    if (window.top === window) return;
+    trustedCanvasOrigin().then(function (origin) {
+      if (!origin) return;
+      try { window.top.postMessage({ source: HELLO, type: 'ready' }, origin); } catch (e) { /* ignore */ }
+    });
   }
 
   function studioGet(path, query) {

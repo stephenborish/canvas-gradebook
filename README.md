@@ -745,6 +745,10 @@ file* in Settings):
   and comment pins still land where you click.
 - **A bigger comment box** for point comments, and **Ctrl+Enter** (⌘+Enter on a Mac) saves it.
 - **C** picks the comment (point) tool, so a comment is C, click, type, Ctrl+Enter.
+- **Deleting an annotation:** with its pop-up open, **Delete** presses DocViewer's own Delete and
+  leaves DocViewer's "are you sure?" for you to answer (Backspace never deletes). The red trash
+  button on an open pop-up, or beside a pin you point at, deletes in one click. The one beside a
+  pin opens that pin first and deletes only its pop-up, never another one that was already open.
 
 DocViewer's buttons are found by their labels; when one can't be found, that part simply
 doesn't appear and DocViewer is left as Canvas made it.

@@ -18,7 +18,7 @@ import { createLiveRelay, LIVE_SYNC_TYPE } from './live-relay.js';
 import { createSettingsTimes } from './settings-times.js';
 import { createCalendarSync, CALENDAR_REFRESH, CALENDAR_ADOPT } from './calendar-sync.js';
 import { createWeather, WEATHER_NOW } from './weather.js';
-import { createStudioRoster, STUDIO_ROSTER } from './studio-roster.js';
+import { createStudioRoster, STUDIO_ROSTER, STUDIO_TOP } from './studio-roster.js';
 // The welcome tour's record (a plain script that adds CGP.TourState to
 // globalThis), so its shape is defined in one place.
 import './tour/tour-state.js';
@@ -212,7 +212,7 @@ chrome.runtime.onMessage.addListener((msg, sender, respond) => {
   // script in a frame on a Studio site may ask, and only its own tab's top
   // frame is asked; the answer goes back the same way, never through the
   // page, so no page script can request or read the roster.
-  if (msg && msg.type === STUDIO_ROSTER) return studioRoster.handle(msg, sender, respond);
+  if (msg && (msg.type === STUDIO_ROSTER || msg.type === STUDIO_TOP)) return studioRoster.handle(msg, sender, respond);
   // Hidden Gems on a course page: is it snowing or raining around Philadelphia?
   if (msg && msg.type === WEATHER_NOW) {
     weather.now().then(respond, () => respond({ ok: false, code: 'error' }));
