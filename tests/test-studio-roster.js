@@ -177,6 +177,21 @@ suite('Studio frame: answers only a page the extension confirms is Canvas', (tes
     a.eq(s.posted.length, 0, 'nothing posted to the framing site');
   });
 
+  test('a "no" is asked again (a domain granted later); a "yes" is kept', async () => {
+    const s = loadStudio('https://canvas.school.edu', { ok: false });
+    s.send(ask, 'https://canvas.school.edu');
+    await settle();
+    a.eq(s.posted.length, 0);
+    // The teacher grants the domain: the service worker now says yes.
+    s.ctx.chrome.runtime.sendMessage = (msg, cb) => { s.asked.push(msg); setTimeout(() => cb({ ok: true, origin: 'https://canvas.school.edu' }), 0); };
+    s.send(ask, 'https://canvas.school.edu');
+    await settle();
+    a.eq(s.posted.length, 1, 'asked again, and answered');
+    s.send(ask, 'https://canvas.school.edu');
+    await settle();
+    a.eq(s.asked.length, 2, 'the yes is kept: not asked a third time');
+  });
+
   test('a confirmation for another origin does not count', async () => {
     const s = loadStudio('https://evil.example.com', { ok: true, origin: 'https://school.instructure.com' });
     s.send(ask, 'https://evil.example.com');

@@ -553,6 +553,21 @@ suite('copy to sections: the copy runner', (test) => {
     a.eq(Object.keys(store.mem).filter((k) => k.indexOf('cgp.sections.job.') === 0).length, 1);
   });
 
+  test('cut off while the job is being saved: no promise that a later page will finish it', async () => {
+    let api;
+    let orphaned = false;
+    api = fakeCanvas({ onComplete: (dest) => landCopy(api, dest, '705', '<p>Do the lab.</p>') });
+    const store = memStore();
+    store.set = () => { orphaned = true; return Promise.reject(new Error('Extension context invalidated.')); };
+    const c = copier(api, store);
+    c.isOrphaned = () => orphaned;
+    const r = await c.run({ srcCourseId: '11', destCourseId: '22', item: ASSIGNMENT, mode: 'copy',
+      dates: { due_at: '2026-03-04T13:00:00.000Z', unlock_at: null, lock_at: null }, note: '', publish: 'match' });
+    a.not(r.ok);
+    a.ok(/couldn’t finish setting it up/.test(r.error), r.error);
+    a.not(/next time you open/.test(r.error), 'no job was saved, so nothing would finish it');
+  });
+
   test('chrome.storage throwing (the extension reloaded) is a rejection the runner can catch', () => {
     const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'sections', 'sync-runner.js'), 'utf8');
     a.ok(/try \{ return Promise\.resolve\(fn\(\)\); \} catch \(e\) \{ return Promise\.reject\(e\); \}/.test(src));

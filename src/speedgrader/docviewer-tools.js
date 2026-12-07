@@ -645,6 +645,19 @@
    * deleting. */
   P.deleteAnnotation = function (open, opts) {
     var self = this;
+    // A box's question, without its buttons' own labels (a "Delete" button
+    // would otherwise make any box look like it asks about deleting).
+    var questionOf = function (box) {
+      var text = String(box.textContent || '');
+      Array.prototype.forEach.call(box.querySelectorAll('button, [role="button"]'), function (b) {
+        var label = String(b.textContent || '');
+        // The label's last occurrence: buttons follow the question, and the
+        // question may use the same word ("Delete this annotation?").
+        var at = label ? text.lastIndexOf(label) : -1;
+        if (at >= 0) text = text.slice(0, at) + ' ' + text.slice(at + label.length);
+      });
+      return text;
+    };
     var confirm = !(opts && opts.confirm === false);
     var DIALOGS = '[role="dialog"], [role="alertdialog"], dialog';
     var press = function (del) {
@@ -657,7 +670,7 @@
         var dialogs = Array.prototype.slice.call(self.doc.querySelectorAll(DIALOGS));
         for (var i = 0; i < dialogs.length; i++) {
           if (!visible(dialogs[i]) || isOurs(dialogs[i]) || dialogs[i].contains(del) || already.indexOf(dialogs[i]) >= 0) continue;
-          if (!CONFIRM_QUESTION.test(dialogs[i].textContent || '')) continue;
+          if (!CONFIRM_QUESTION.test(questionOf(dialogs[i]))) continue;
           var yes = self.controls(dialogs[i], CONFIRM)[0];
           if (yes) return yes;
         }
@@ -750,6 +763,9 @@
         setTimeout(function () {
           self.when(function () {
             var now = self.openAnnotation();
+            // Only a new pop-up box. Where DocViewer reuses one box for every
+            // pin, nothing is deleted: new buttons alone don't prove it is
+            // this pin's (a redraw of the open pin's pop-up makes new ones).
             return now && now.box !== beforeBox ? now : null;
           }, self.deleteAnnotation);
         }, 200);

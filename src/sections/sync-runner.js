@@ -612,7 +612,17 @@
         });
         return results;
       }
-      return self.saveJob(job).then(function () { return self.continueJob(job, results, onStep); });
+      return self.saveJob(job).then(function (saved) {
+        if (!saved && self.isOrphaned()) {
+          // Cut off between the check above and the save: nothing saved.
+          results.forEach(function (r) {
+            r.error = 'Gradebook+ was updated just as Canvas started this copy, so it couldn’t finish setting it up. ' +
+              'Check that class: set the copy’s dates and publish it there if needed.';
+          });
+          return results;
+        }
+        return self.continueJob(job, results, onStep);
+      });
     }, function (err) {
       // No answer at all (a lost connection, or a write that timed out -
       // see canvas-api.js WRITE_TIMEOUT_MS): Canvas may well have started
@@ -724,7 +734,8 @@
     job.claimedAt = this.now();
     var v = {};
     v[JOB_PREFIX + job.id] = job;
-    return this.store.set(v).catch(function () { return null; });
+    // true once saved, false when it could not be (never rejects).
+    return this.store.set(v).then(function () { return true; }, function () { return false; });
   };
 
   P.dropJob = function (job) {
@@ -812,7 +823,14 @@
                 return settle(i, true);
               }
               (issues[i] || []).forEach(function (t) { result.warnings.push('Canvas: ' + t); });
-              return self.finish(task, destId, mapping, result, step).then(function () { return settle(i, false); }, function (err) {
+              // Setting a copy up (dates, children, notes) can take minutes:
+              // the claim is kept fresh meanwhile, so another tab does not
+              // take the job over and an update does not cut this tab off
+              // (self-update.js BUSY_FRESH_MS).
+              var beat = setInterval(function () { if (!self.isOrphaned()) self.saveJob(job); }, CLAIM_MS / 2);
+              var stop = function () { clearInterval(beat); };
+              return self.finish(task, destId, mapping, result, step).then(function () { stop(); return settle(i, false); }, function (err) {
+                stop();
                 // finish() reports Canvas's refusals as warnings; anything
                 // reaching here is a bug, and must not stop the other items.
                 result.ok = false;

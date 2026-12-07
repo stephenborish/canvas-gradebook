@@ -77,6 +77,48 @@ suite('self-update', (test) => {
     a.ok(BUSY_FRESH_MS >= 2 * 60000, 'longer than the claim refresh interval');
   });
 
+  test('while the update is held back the service worker is kept awake, then let sleep', async () => {
+    const { createSelfUpdater, KEEP_AWAKE_MS, KEEP_AWAKE_MAX_MS } = await import(MODULE);
+    const f = fakeChrome();
+    let t = 1000000;
+    const timers = [];
+    const fake = {
+      setInterval: (fn, ms) => { timers.push({ fn, ms, on: true }); return timers.length - 1; },
+      clearInterval: (id) => { timers[id].on = false; }
+    };
+    f.local['cgp.sections.job.j1'] = { id: 'j1', claimedAt: t };
+    const u = createSelfUpdater(f.chrome, () => t, fake);
+    await u.onUpdateAvailable({ version: '1.40.0' });
+    a.eq(timers.length, 1, 'kept awake: Chrome would install the update itself once the worker idles');
+    a.eq(timers[0].ms, KEEP_AWAKE_MS);
+    a.ok(KEEP_AWAKE_MS < 30000, 'well inside Chrome\'s 30-second idle limit');
+    // Each tick re-checks (reading storage, which also resets the idle timer).
+    t += KEEP_AWAKE_MS;
+    f.local['cgp.sections.job.j1'].claimedAt = t;
+    await timers[0].fn();
+    a.eq(timers.length, 1, 'one keep-awake, not one per tick');
+    a.eq(f.calls.reload, 0);
+    delete f.local['cgp.sections.job.j1'];
+    await timers[0].fn();
+    await new Promise((r) => setTimeout(r, 10));
+    a.eq(f.calls.reload, 1);
+    a.eq(timers[0].on, false, 'stopped once it reloads');
+    // A copy that never ends: kept awake no longer than the limit.
+    const g = fakeChrome();
+    let t2 = 1000000;
+    const timers2 = [];
+    g.local['cgp.sections.job.j2'] = { id: 'j2', claimedAt: t2 };
+    const u2 = createSelfUpdater(g.chrome, () => t2, {
+      setInterval: (fn) => { timers2.push({ fn, on: true }); return timers2.length - 1; },
+      clearInterval: (id) => { timers2[id].on = false; }
+    });
+    await u2.onUpdateAvailable({ version: '1.40.0' });
+    t2 += KEEP_AWAKE_MAX_MS + 1;
+    g.local['cgp.sections.job.j2'].claimedAt = t2;
+    await u2.reloadWhenIdle();
+    a.eq(timers2[0].on, false, 'past the limit, the minute alarm alone');
+  });
+
   test('a job no tab is working on (a closed tab\'s) does not hold the update back', async () => {
     const { createSelfUpdater, BUSY_FRESH_MS } = await import(MODULE);
     const f = fakeChrome();

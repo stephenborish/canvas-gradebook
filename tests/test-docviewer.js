@@ -394,6 +394,52 @@ suite('DocViewer: comments', (test) => {
     a.eq(b.yes.clicks, 1, 'and its “are you sure?”');
   }));
 
+  test('the hover trash deletes nothing when the open pop-up box is only redrawn (a box DocViewer reuses)', () => withShim(async () => {
+    const t = viewer({ noPopup: true });
+    const p = pinPopup(t);            // pin A's pop-up, open
+    const pinB = el('div', { 'aria-label': 'Point annotation' });
+    pinB.setRect({ left: 200, top: 500, width: 20, height: 20 });
+    t.doc.body.appendChild(pinB);
+    // DocViewer redraws the same box with a new Delete button: it may well
+    // still be pin A's, so it is not deleted.
+    pinB.dispatchEvent = () => {
+      const fresh = el('button', { 'aria-label': 'Delete' });
+      fresh.setRect({ left: 700, top: 200, width: 24, height: 24 });
+      fresh.clicks = 0; fresh.addEventListener('click', () => { fresh.clicks++; });
+      p.pop.removeChild(p.del);
+      p.pop.appendChild(fresh);
+      p.fresh = fresh;
+      return true;
+    };
+    t.tools.win.MouseEvent = function (type) { this.type = type; };
+    t.tools.scan();
+    t.tools.onHover({ target: pinB });
+    t.doc.querySelector('.cgp-dv-trash--hover').click();
+    await new Promise((r) => setTimeout(r, 1900));
+    a.eq(p.del.clicks, 0);
+    a.eq(p.fresh.clicks, 0, 'not a new pop-up, so nothing deleted');
+  }));
+
+  test('a box whose only “Remove” is its button label does not count as asking about deleting', () => withShim(async () => {
+    const t = viewer({ noPopup: true });
+    const del = el('button', { 'aria-label': 'Delete' });
+    del.setRect({ left: 700, top: 200, width: 24, height: 24 });
+    const pop = el('div', { class: 'PinPopup', 'aria-label': 'Comment thread' }, [del]);
+    pop.style.position = 'absolute';
+    pop.setRect({ left: 500, top: 190, width: 300, height: 160 });
+    t.doc.body.appendChild(pop);
+    const remove = el('button', { text: 'Remove' });
+    remove.setRect({ left: 400, top: 400, width: 80, height: 30 });
+    const box = el('div', { role: 'dialog' }, [el('p', { text: 'Discard unsaved reply?' }), remove]);
+    box.setRect({ left: 300, top: 300, width: 400, height: 200 });
+    remove.clicks = 0; remove.addEventListener('click', () => { remove.clicks++; });
+    del.addEventListener('click', () => { t.doc.body.appendChild(box); });
+    t.tools.scan();
+    pop.querySelector('.cgp-dv-trash').click();
+    await new Promise((r) => setTimeout(r, 1700));
+    a.eq(remove.clicks, 0);
+  }));
+
   test('a trash button answers only a box that asks about deleting, never a plain OK', () => withShim(async () => {
     const t = viewer({ noPopup: true });
     const del = el('button', { 'aria-label': 'Delete' });

@@ -21,7 +21,9 @@
  *     its copies a second time. Such a copy refreshes its claim on its job
  *     record every minute (sections/sync-runner.js), so a claim fresher
  *     than BUSY_FRESH_MS means one is running: the reload waits, and is
- *     tried again every minute until none is;
+ *     tried again until none is - every KEEP_AWAKE_MS, which also keeps the
+ *     service worker awake (Chrome would otherwise install the waiting
+ *     update itself once the worker idles), with a minute alarm behind it;
  *   - after an update, the Canvas tabs that were already open - which keep
  *     running the old version until they are reloaded, and look "not
  *     updated" - are told so, with a Reload button;
@@ -103,18 +105,51 @@ export function showUpdatedNotice(version) {
   } catch (e) { /* never break the page */ }
 }
 
-export function createSelfUpdater(chrome, now = () => Date.now()) {
+// While an update is held back, the service worker is kept awake: Chrome
+// installs a waiting update by itself once the worker goes idle (about 30 s
+// without events), which would cut the copying tab off all the same. Any
+// extension API call resets that idle timer (Chrome 110+), and each re-check
+// reads storage, so re-checking every KEEP_AWAKE_MS keeps it awake - for at
+// most KEEP_AWAKE_MAX_MS, past any copy (a job waits up to 20 minutes).
+export const KEEP_AWAKE_MS = 20 * 1000;
+export const KEEP_AWAKE_MAX_MS = 45 * 60 * 1000;
+
+export function createSelfUpdater(chrome, now = () => Date.now(), timers = {}) {
+  const every = timers.setInterval || ((fn, ms) => setInterval(fn, ms));
+  const stopEvery = timers.clearInterval || ((id) => clearInterval(id));
+  let awake = null;   // {id, since} while the worker is kept awake
+  let reloading = false;   // reload() called: overlapping re-checks do nothing
+  function stayAwake() {
+    if (awake) {
+      if (now() - awake.since < KEEP_AWAKE_MAX_MS) return;
+      sleepAgain();   // past the limit: the alarm alone from here on
+      return;
+    }
+    awake = { since: now(), id: every(() => reloadWhenIdle(), KEEP_AWAKE_MS) };
+  }
+  function sleepAgain() {
+    if (awake) { stopEvery(awake.id); awake = null; }
+  }
+
   async function readState() {
     try {
       const got = await chrome.storage.local.get(UPDATE_STATE_KEY);
       return (got && got[UPDATE_STATE_KEY]) || {};
     } catch (e) { return {}; }
   }
-  async function writeState(patch) {
-    try {
-      const cur = await readState();
-      await chrome.storage.local.set({ [UPDATE_STATE_KEY]: Object.assign(cur, patch) });
-    } catch (e) { /* only a record */ }
+  // One write at a time: each reads the record and writes it back whole, so
+  // two at once (a check's result and onUpdateAvailable) could drop a field
+  // such as pendingVersion.
+  let writing = Promise.resolve();
+  function writeState(patch) {
+    const p = writing.then(async () => {
+      try {
+        const cur = await readState();
+        await chrome.storage.local.set({ [UPDATE_STATE_KEY]: Object.assign(cur, patch) });
+      } catch (e) { /* only a record */ }
+    });
+    writing = p.catch(() => null);
+    return p;
   }
 
   /** Ask the Web Store for a newer version. At most once per
@@ -175,13 +210,18 @@ export function createSelfUpdater(chrome, now = () => Date.now()) {
     // can install it by itself once the service worker has gone idle).
     if (!state.pendingVersion || state.pendingVersion === current) {
       if (state.pendingVersion) clearReloadAlarm();
+      sleepAgain();
       return false;
     }
     if (await copyRunning()) {
       await writeState({ reloadDeferredAt: now() });
       if (chrome.alarms) chrome.alarms.create(RELOAD_ALARM, { delayInMinutes: 1 });
+      stayAwake();
       return false;
     }
+    if (reloading) return true;
+    reloading = true;
+    sleepAgain();
     clearReloadAlarm();
     chrome.runtime.reload();
     return true;

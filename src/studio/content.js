@@ -68,7 +68,11 @@
       try {
         runtime.sendMessage({ type: TOP_MESSAGE }, function (answer) {
           if (runtime.lastError || !answer || typeof answer !== 'object') { topCheck = null; resolve(null); return; }
-          resolve(answer.ok === true && answer.origin === origin ? origin : null);
+          var ok = answer.ok === true && answer.origin === origin;
+          // Only a yes is kept: a no (a domain granted later, a failed
+          // permissions read) is asked again next time.
+          if (!ok) topCheck = null;
+          resolve(ok ? origin : null);
         });
       } catch (e) { topCheck = null; resolve(null); }
     });
