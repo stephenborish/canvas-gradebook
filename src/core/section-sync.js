@@ -1468,6 +1468,28 @@
    * round, by the clock, keeps every redraw in step with the last. */
   function spinDelay() { return '--cgp-spin-delay:-' + (Date.now() % 1000) + 'ms'; }
 
+  /** While a copy runs, leaving the page (a link, Back, closing the tab)
+   * asks first: the copy is driven from this page, and leaving part-way
+   * can leave a class with a half set-up copy. Chrome shows its own "Leave
+   * site?" question; a page may not word it. Each running copy holds the
+   * page under its own key; the question stops once none is held.
+   * Chrome only asks once the teacher has clicked or typed on the page. */
+  var leaveHolds = {};
+  function onLeave(e) { e.preventDefault(); e.returnValue = ''; return ''; }
+  function holdPage(key, on) {
+    var w = typeof window !== 'undefined' ? window : null;
+    if (!w || typeof w.addEventListener !== 'function') return;
+    var was = Object.keys(leaveHolds).length > 0;
+    if (on) leaveHolds[key] = true; else delete leaveHolds[key];
+    var now = Object.keys(leaveHolds).length > 0;
+    if (now && !was) w.addEventListener('beforeunload', onLeave);
+    else if (!now && was) w.removeEventListener('beforeunload', onLeave);
+  }
+  function pageHeld() { return Object.keys(leaveHolds).length > 0; }
+
+  /** The reminder beside a running copy's headline. */
+  function stayHtml() { return '<span class="cgp-copyprog__stay">Keep this page open</span>'; }
+
   CGP.sectionSync = {
     editPageFromPath: editPageFromPath,
     resolveInline: resolveInline,
@@ -1481,6 +1503,9 @@
     copyBadgeHtml: copyBadgeHtml,
     copyBarHtml: copyBarHtml,
     spinDelay: spinDelay,
+    holdPage: holdPage,
+    pageHeld: pageHeld,
+    stayHtml: stayHtml,
     TYPES: TYPES,
     DATE_LABELS: DATE_LABELS,
     dateFields: dateFields,

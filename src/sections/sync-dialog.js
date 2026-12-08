@@ -602,6 +602,8 @@
       var dir = a === 'match-there' ? 'there' : 'here';
       m.running = dir;
       m.step = 'Updating…';
+      var matchHold = 'match:' + Date.now() + ':' + Math.random();
+      S().holdPage(matchHold, true);
       this.renderMatch();
       var onStep = function (step) { m.step = step; if (self.state === st) self.renderMatch(); };
       // The original is the one updated by writing onto it; the copy by
@@ -613,7 +615,10 @@
           return r;
         })
         : this.matchCopy(m.plan, onStep);
-      run.then(function (r) {
+      run.then(null, function (err) {
+        return { ok: false, error: CGP.util.describeApiError(err, { fallback: 'Not updated.' }) };
+      }).then(function (r) {
+        S().holdPage(matchHold, false);
         m.running = null;
         r.dir = dir;
         m.result = r;
@@ -1369,7 +1374,7 @@
       S().copyBadgeHtml() +
       '<div class="cgp-copyprog__main">' + head +
       (st.running ? '<p class="cgp-stats__note" role="status">Copying… Canvas takes a minute or so. You can close this; it keeps going while this page is open.</p>' : '') +
-      '</div>' + S().copyBarHtml(frac) + '</div>' +
+      '</div>' + (st.running ? S().stayHtml() : '') + S().copyBarHtml(frac) + '</div>' +
       '<ul class="cgp-sections__results">' + lines + '</ul>' +
       (st.running ? '' : '<div class="cgp-roster__row cgp-roster__actions"><button type="button" class="cgp-roster__btn cgp-roster__btn--primary" data-act="close">Done</button></div>') +
       '</section>';
@@ -1725,6 +1730,8 @@
     if (b.errors.length || !b.tasks.length || st.running) return;
     st.running = true;
     st.finishShown = false;
+    var holdKey = 'dialog:' + Date.now() + ':' + Math.random();
+    S().holdPage(holdKey, true);
     st.results = b.tasks.map(function (t) { return { task: t, result: null, step: 'Waiting' }; });
     this.render();
     var byTask = new Map();
@@ -1768,6 +1775,7 @@
       CGP.diag.error('sections.runFailed', { message: String(err && err.message) });
     }).then(function () {
       st.running = false;
+      S().holdPage(holdKey, false);
       st.results.forEach(function (r) {
         if (!r.result) r.result = { ok: false, warnings: [], error: 'Not done (something went wrong before it started).' };
       });

@@ -2410,6 +2410,46 @@ suite('copy from the editor: one edit, one copy, one honest result', (test) => {
     a.eq(banner.main.innerHTML.match(/data-headline>([^<]*)/)[1], 'Copied “Lab 4” to 2 classes');
   });
 
+  test('while a copy runs, leaving the page asks first, and only then', async () => {
+    const listeners = new Set();
+    const saved = globalThis.window;
+    globalThis.window = {
+      addEventListener: (t, f) => { if (t === 'beforeunload') listeners.add(f); },
+      removeEventListener: (t, f) => { if (t === 'beforeunload') listeners.delete(f); }
+    };
+    try {
+      const w = world();
+      const s = tabSession();
+      const ed = await editor(w, s, { 22: {}, 33: {} });
+      await ed.markSaved();
+      const ic = tab(w, s);
+      let banner, heldWhileRunning = false, sawStay = false;
+      const make = ic.banner.bind(ic);
+      ic.banner = function () {
+        banner = make.apply(null, arguments);
+        const set = banner.set;
+        banner.set = (d, patch) => {
+          const r = set(d, patch);
+          if (banner.el.getAttribute('data-phase') === 'running') {
+            heldWhileRunning = heldWhileRunning || listeners.size === 1;
+            sawStay = sawStay || /cgp-copyprog__stay/.test(banner.main.innerHTML);
+          }
+          return r;
+        };
+        return banner;
+      };
+      await ic.runSaved();
+      a.ok(heldWhileRunning, 'the leave question is on while it copies');
+      a.ok(sawStay, '"Keep this page open" shows while it copies');
+      a.eq(banner.el.getAttribute('data-phase'), 'done');
+      a.eq(listeners.size, 0, 'and off once it is done');
+      a.not(/cgp-copyprog__stay/.test(banner.main.innerHTML), 'the reminder is gone once it is done');
+      a.not(S().pageHeld());
+    } finally {
+      if (saved === undefined) delete globalThis.window; else globalThis.window = saved;
+    }
+  });
+
   test('a destination date that could not be read is kept, and only a typed date changes it', () => {
     const r = S().resolveInline(['due_at'], { due_at: '2026-03-02T13:00:00Z' }, { due_at: { date: '', time: '', unreadable: true } }, TZ);
     a.eq(r.iso.due_at, S().KEEP_DATE);

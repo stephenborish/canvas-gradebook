@@ -818,6 +818,7 @@
     // and the bar's growth run smoothly while the text inside is redrawn.
     var badge = document.createElement('span');
     badge.innerHTML = S().copyBadgeHtml();
+    var holdKey = 'banner:' + token();
     var main = document.createElement('div');
     main.className = 'cgp-copyprog__main';
     main.setAttribute('role', 'status');
@@ -873,10 +874,11 @@
         return sum + (l.error || l.unknown ? 1 : S().copyFraction(l.step, l.result));
       }, 0) / (dests.length || 1);
       box.setAttribute('data-phase', head.final ? (head.ok ? 'done' : 'attention') : 'running');
+      S().holdPage(holdKey, !head.final);
       fill.style.width = Math.round((head.final ? 1 : frac) * 100) + '%';
       main.setAttribute('style', S().spinDelay());
       main.innerHTML = '<div class="cgp-sections-notice__head"><strong data-headline>' + esc(head.text) + '</strong>' +
-        (head.final ? '<button type="button" class="cgp-sections__x" aria-label="Close">×</button>' : '') + '</div>' +
+        (head.final ? '<button type="button" class="cgp-sections__x" aria-label="Close">×</button>' : S().stayHtml()) + '</div>' +
         dests.map(function (d, i) {
           var l = lines[d];
           var o = outs[i];
@@ -926,6 +928,7 @@
         else CGP.ui.error(head.text + '. See the top of the page.');
       },
       done: function (msg) {
+        S().holdPage(holdKey, false);
         box.setAttribute('data-phase', 'attention');
         fill.style.width = '100%';
         main.innerHTML = '<div class="cgp-sections-notice__line">' + esc(msg) + '</div>';

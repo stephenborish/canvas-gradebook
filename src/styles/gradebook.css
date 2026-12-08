@@ -3529,7 +3529,7 @@ html.cgp-on .cgp-copyprog {
   --cgp-cp-track: rgba(3, 116, 181, 0.16);
   position: relative;
   display: grid;
-  grid-template-columns: auto 1fr;
+  grid-template-columns: auto 1fr auto;
   column-gap: 12px;
   align-items: start;
 }
@@ -3588,6 +3588,36 @@ html.cgp-on .cgp-copyprog--dialog .cgp-copyprog__main > p { margin: 0; }
 html.cgp-on .cgp-copyprog--dialog .cgp-sections__done > span[aria-hidden] { display: none; }
 html.cgp-on .cgp-copyprog--dialog .cgp-stats__note { font-size: 13px; color: var(--cgp-ink); font-weight: 600; }
 html.cgp-on .cgp-copyprog--dialog .cgp-copyprog__bar { grid-column: 1 / -1; margin-top: 10px; height: 6px; }
+
+/* "Keep this page open": on the right while it runs, gone once it ends.
+ * The dot pulses with the copy. */
+html.cgp-on .cgp-copyprog__stay {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex: 0 0 auto;
+  align-self: center;
+  margin-left: 12px;
+  padding: 4px 11px 4px 9px;
+  border-radius: 999px;
+  background: var(--cgp-cp-tone);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+html.cgp-on .cgp-copyprog__stay::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #fff;
+  animation: cgp-cp-pulse 1.4s ease-in-out infinite;
+}
+@keyframes cgp-cp-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { html.cgp-on .cgp-copyprog__stay::before { animation: none; } }
+@media (max-width: 560px) { html.cgp-on .cgp-copyprog--dialog .cgp-copyprog__stay { grid-column: 2; justify-self: start; margin: 8px 0 0; } }
 
 /* The badge: one drawing, three states. */
 html.cgp-on .cgp-copyprog__badge { display: block; width: 28px; height: 28px; color: var(--cgp-cp-tone); }
