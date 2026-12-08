@@ -3512,6 +3512,214 @@ html.cgp-on .cgp-inline--module { margin: 12px 0; }
 html.cgp-on .cgp-inline--module .cgp-inline__name { font-weight: 400; margin: 4px 0; }
 html.cgp-on .cgp-inline-banner__icon { display: inline-block; width: 1.2em; font-weight: 700; }
 
+/* ---------------------------------------------- a copy's progress at a glance
+ * The page banner after Save (inline-copy.js) and the dialog's results
+ * (sync-dialog.js) share one look, so "still going" and "finished" can't be
+ * mistaken for each other without reading a word:
+ *   running    blue; a spinning ring; a striped bar that moves and grows;
+ *              the banner stays in view as the page scrolls
+ *   done       green; the ring closes into a check; the bar fills solid
+ *   attention  amber; "!" in place of the check; see the rows for why
+ * Each class's row has the same vocabulary in small: a spinner while it
+ * runs, then a green, amber or red mark; a class still queued is dimmed. */
+html.cgp-on .cgp-copyprog {
+  --cgp-cp-tone: var(--cgp-brand);
+  --cgp-cp-wash: var(--cgp-brand-wash);
+  --cgp-cp-edge: #b7d6ea;
+  --cgp-cp-track: rgba(3, 116, 181, 0.16);
+  position: relative;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: 12px;
+  align-items: start;
+}
+html.cgp-on .cgp-copyprog[data-phase="done"] {
+  --cgp-cp-tone: var(--cgp-submitted);
+  --cgp-cp-wash: #ecf7f0;
+  --cgp-cp-edge: #a8d8bb;
+  --cgp-cp-track: rgba(11, 122, 69, 0.16);
+}
+html.cgp-on .cgp-copyprog[data-phase="attention"] {
+  --cgp-cp-tone: #d97706;
+  --cgp-cp-wash: #fff8eb;
+  --cgp-cp-edge: #f0c36d;
+  --cgp-cp-track: rgba(217, 119, 6, 0.18);
+}
+html.cgp-on .cgp-copyprog__main { min-width: 0; }
+
+/* The banner: the phase colours its whole surface, and a thin bar runs
+ * along its bottom edge. */
+html.cgp-on .cgp-inline-banner.cgp-copyprog {
+  background: var(--cgp-cp-wash);
+  border-color: var(--cgp-cp-edge);
+  border-left-color: var(--cgp-cp-tone);
+  padding: 12px 16px 14px 14px;
+  overflow: hidden;
+  transition: background-color .4s ease, border-color .4s ease;
+}
+html.cgp-on .cgp-inline-banner.cgp-copyprog[data-phase="running"] {
+  position: sticky;
+  top: 8px;
+  z-index: 50;
+  box-shadow: 0 6px 18px rgba(3, 116, 181, 0.14), 0 1px 3px rgba(19, 33, 44, 0.08);
+}
+html.cgp-on .cgp-inline-banner .cgp-sections-notice__head strong { font-size: 15px; color: var(--cgp-ink-strong); }
+html.cgp-on .cgp-inline-banner .cgp-copyprog__bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 4px;
+  border-radius: 0;
+}
+
+/* The dialog: a header band above the list of classes. */
+html.cgp-on .cgp-copyprog--dialog {
+  background: var(--cgp-cp-wash);
+  border: 1px solid var(--cgp-cp-edge);
+  border-radius: 10px;
+  padding: 12px 14px;
+  margin: 0 0 10px;
+  align-items: center;
+  transition: background-color .4s ease, border-color .4s ease;
+}
+html.cgp-on .cgp-copyprog--dialog .cgp-copyprog__main > p { margin: 0; }
+/* The badge is the check now: the one in the headline would say it twice. */
+html.cgp-on .cgp-copyprog--dialog .cgp-sections__done > span[aria-hidden] { display: none; }
+html.cgp-on .cgp-copyprog--dialog .cgp-stats__note { font-size: 13px; color: var(--cgp-ink); font-weight: 600; }
+html.cgp-on .cgp-copyprog--dialog .cgp-copyprog__bar { grid-column: 1 / -1; margin-top: 10px; height: 6px; }
+
+/* The badge: one drawing, three states. */
+html.cgp-on .cgp-copyprog__badge { display: block; width: 28px; height: 28px; color: var(--cgp-cp-tone); }
+html.cgp-on .cgp-copyprog--dialog .cgp-copyprog__badge { width: 32px; height: 32px; }
+html.cgp-on .cgp-copyprog__badge svg { display: block; width: 100%; height: 100%; overflow: visible; }
+html.cgp-on .cgp-copyprog__badge circle { fill: none; stroke-width: 2.6; }
+html.cgp-on .cgp-copyprog__track { stroke: var(--cgp-cp-track); transition: fill .3s ease, stroke .3s ease; }
+html.cgp-on .cgp-copyprog__arc {
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-dasharray: 18 45;
+  transform-origin: 12px 12px;
+  animation: cgp-cp-spin 1s linear infinite;
+  animation-delay: var(--cgp-spin-delay, 0s);
+}
+html.cgp-on .cgp-copyprog__check,
+html.cgp-on .cgp-copyprog__bang {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0;
+}
+html.cgp-on .cgp-copyprog__check { stroke-dasharray: 16; stroke-dashoffset: 16; }
+html.cgp-on .cgp-copyprog:not([data-phase="running"]) .cgp-copyprog__arc { display: none; }
+html.cgp-on .cgp-copyprog:not([data-phase="running"]) .cgp-copyprog__track { fill: var(--cgp-cp-tone); stroke: var(--cgp-cp-tone); }
+html.cgp-on .cgp-copyprog[data-phase="done"] .cgp-copyprog__check { opacity: 1; stroke-dashoffset: 0; }
+html.cgp-on .cgp-copyprog[data-phase="attention"] .cgp-copyprog__bang { opacity: 1; }
+
+/* The bar: striped and moving while it runs, solid once settled. */
+html.cgp-on .cgp-copyprog__bar {
+  display: block;
+  position: relative;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--cgp-cp-track);
+}
+html.cgp-on .cgp-copyprog__fill {
+  display: block;
+  height: 100%;
+  min-width: 8%;
+  border-radius: inherit;
+  background-color: var(--cgp-cp-tone);
+  transition: width .6s cubic-bezier(.2, .7, .2, 1), background-color .4s ease;
+}
+html.cgp-on .cgp-copyprog[data-phase="running"] .cgp-copyprog__fill {
+  background-image: linear-gradient(-45deg, rgba(255, 255, 255, .28) 25%, transparent 25%, transparent 50%,
+    rgba(255, 255, 255, .28) 50%, rgba(255, 255, 255, .28) 75%, transparent 75%, transparent);
+  background-size: 16px 16px;
+  animation: cgp-cp-stripes .8s linear infinite;
+}
+
+/* The moment it finishes: the badge pops, the check draws itself, and the
+ * surface glows once. Shown once; a redraw afterwards shows it settled. */
+html.cgp-on .cgp-copyprog[data-phase="done"]:not([data-settled]) .cgp-copyprog__badge { animation: cgp-cp-pop .45s cubic-bezier(.3, 1.6, .5, 1) both; }
+html.cgp-on .cgp-copyprog[data-phase="done"]:not([data-settled]) .cgp-copyprog__check { animation: cgp-cp-draw .35s .15s ease-out both; }
+html.cgp-on .cgp-copyprog[data-phase="done"]:not([data-settled]) { animation: cgp-cp-glow 1.2s ease-out; }
+html.cgp-on .cgp-copyprog[data-phase="attention"]:not([data-settled]) .cgp-copyprog__badge { animation: cgp-cp-pop .45s cubic-bezier(.3, 1.6, .5, 1) both; }
+
+/* Each class's row. */
+html.cgp-on .cgp-inline-banner .cgp-inline-banner__icon,
+html.cgp-on .cgp-sections__icon {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 20px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  font-size: 12px;
+  line-height: 1;
+  font-weight: 700;
+  vertical-align: -4px;
+}
+html.cgp-on .cgp-sections__icon { flex-basis: 22px; width: 22px; height: 22px; }
+html.cgp-on .cgp-inline-banner [data-state="copied"] .cgp-inline-banner__icon,
+html.cgp-on .cgp-inline-banner [data-state="updated"] .cgp-inline-banner__icon,
+html.cgp-on .cgp-inline-banner [data-state="dates"] .cgp-inline-banner__icon { background: var(--cgp-submitted); color: #fff; }
+html.cgp-on .cgp-inline-banner [data-state="date-failed"] .cgp-inline-banner__icon,
+html.cgp-on .cgp-inline-banner [data-state="date-skipped"] .cgp-inline-banner__icon { background: #fff4e0; color: #8a4b00; }
+html.cgp-on .cgp-inline-banner [data-state="failed"] .cgp-inline-banner__icon { background: #fde8e7; color: #b42318; }
+html.cgp-on .cgp-inline-banner [data-state="unknown"] .cgp-inline-banner__icon { background: var(--cgp-hairline); color: var(--cgp-ink); }
+html.cgp-on .cgp-sections__result.is-ok .cgp-sections__icon { background: var(--cgp-submitted); color: #fff; }
+
+/* A row still running: the "…" becomes a small spinner in the phase colour. */
+html.cgp-on .cgp-inline-banner [data-state="working"] .cgp-inline-banner__icon,
+html.cgp-on .cgp-inline-banner [data-state="copying"] .cgp-inline-banner__icon,
+html.cgp-on .cgp-sections__result.is-run .cgp-sections__icon { color: transparent; background: transparent; }
+html.cgp-on .cgp-inline-banner [data-state="working"] .cgp-inline-banner__icon::before,
+html.cgp-on .cgp-inline-banner [data-state="copying"] .cgp-inline-banner__icon::before,
+html.cgp-on .cgp-sections__result.is-run .cgp-sections__icon::before {
+  content: '';
+  position: absolute;
+  inset: 2px;
+  border-radius: 50%;
+  border: 2.5px solid rgba(3, 116, 181, 0.18);
+  border-top-color: var(--cgp-brand);
+  animation: cgp-cp-spin .9s linear infinite;
+  animation-delay: var(--cgp-spin-delay, 0s);
+}
+/* Queued, not started: dimmed, and its ring is still. */
+html.cgp-on .cgp-inline-banner [data-waiting],
+html.cgp-on .cgp-sections__result[data-waiting] { opacity: .55; }
+html.cgp-on .cgp-inline-banner [data-waiting] .cgp-inline-banner__icon::before,
+html.cgp-on .cgp-sections__result[data-waiting] .cgp-sections__icon::before {
+  animation: none;
+  border-color: rgba(3, 116, 181, 0.22);
+  border-style: dashed;
+}
+
+@keyframes cgp-cp-spin { to { transform: rotate(360deg); } }
+@keyframes cgp-cp-stripes { from { background-position: 0 0; } to { background-position: 16px 0; } }
+@keyframes cgp-cp-pop { 0% { transform: scale(.6); } 60% { transform: scale(1.14); } 100% { transform: scale(1); } }
+@keyframes cgp-cp-draw { from { stroke-dashoffset: 16; } to { stroke-dashoffset: 0; } }
+@keyframes cgp-cp-glow {
+  0% { box-shadow: 0 0 0 0 rgba(11, 122, 69, .35); }
+  100% { box-shadow: 0 0 0 10px rgba(11, 122, 69, 0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  /* Still unmistakable without motion: the ring stays open (a quarter arc)
+   * while it runs and the colour still changes when it ends. */
+  html.cgp-on .cgp-copyprog__arc,
+  html.cgp-on .cgp-copyprog__fill,
+  html.cgp-on .cgp-copyprog__badge,
+  html.cgp-on .cgp-copyprog__check,
+  html.cgp-on .cgp-copyprog,
+  html.cgp-on .cgp-inline-banner__icon::before,
+  html.cgp-on .cgp-sections__icon::before { animation: none !important; transition: none !important; }
+}
+
 /* ============================================ student overview ============ */
 
 /* Opened by clicking a student's name (gradebook/student-insights.js).

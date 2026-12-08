@@ -1328,6 +1328,7 @@
   P.renderResults = function () {
     var st = this.state;
     var self = this;
+    var spin = S().spinDelay();
     var lines = st.results.map(function (r, idx) {
       var res = r.result;
       var icon = !res ? '…' : (res.ok ? (res.warnings.length ? '!' : '✓') : (res.pending ? '…' : '×'));
@@ -1341,12 +1342,16 @@
         link += ' <button type="button" class="cgp-board__link" data-act="undo-one" data-idx="' + idx + '"' + (r.undone ? ' disabled' : '') + '>' + (r.undone ? 'Undone' : 'Undo') + '</button>';
       }
       var warns = res && res.warnings.length ? '<ul>' + res.warnings.map(function (w) { return '<li>' + esc(w) + '</li>'; }).join('') + '</ul>' : '';
-      return '<li class="cgp-sections__result ' + cls + '"><span class="cgp-sections__icon">' + icon + '</span><div><strong>' +
+      var waiting = !res && (!r.step || /^Waiting/.test(r.step));
+      return '<li class="cgp-sections__result ' + cls + '"' + (waiting ? ' data-waiting' : '') + '>' +
+        '<span class="cgp-sections__icon">' + icon + '</span><div><strong>' +
         esc(self.courseName(r.task.destCourseId)) + '</strong>' + (st.items.length > 1 ? ' · ' + esc(r.task.item.title || '') : '') + ' — ' + detail + link + warns + '</div></li>';
     }).join('');
     var head = '';
+    var phase = 'running';
     if (!st.running) {
       var bad = st.results.filter(function (r) { return !r.result || !r.result.ok; });
+      phase = bad.length ? 'attention' : 'done';
       var names = [];
       st.results.forEach(function (r) { var n = self.courseName(r.task.destCourseId); if (names.indexOf(n) < 0) names.push(n); });
       var list = names.length > 2 ? names.length + ' classes' : names.join(' and ');
@@ -1354,8 +1359,17 @@
         ? '<p class="cgp-sections__err cgp-sections__headline" role="status">' + (st.results.length - bad.length) + ' of ' + st.results.length + ' done. See below for what didn’t work.</p>'
         : '<p class="cgp-sections__done" role="status"><span aria-hidden="true">✓</span> Done. ' + esc(list) + (names.length === 1 ? ' is' : ' are') + ' up to date.</p>';
     }
-    return '<section class="cgp-roster__section">' + head +
+    var frac = st.running ? st.results.reduce(function (sum, r) { return sum + S().copyFraction(r.step, r.result); }, 0) / (st.results.length || 1) : 1;
+    // The finish is marked once, as it happens; a later redraw (an Undo,
+    // say) shows it settled rather than playing it again.
+    var settled = !st.running && st.finishShown;
+    if (!st.running) st.finishShown = true;
+    return '<section class="cgp-roster__section" style="' + spin + '">' +
+      '<div class="cgp-copyprog cgp-copyprog--dialog" data-phase="' + phase + '"' + (settled ? ' data-settled' : '') + '>' +
+      S().copyBadgeHtml() +
+      '<div class="cgp-copyprog__main">' + head +
       (st.running ? '<p class="cgp-stats__note" role="status">Copying… Canvas takes a minute or so. You can close this; it keeps going while this page is open.</p>' : '') +
+      '</div>' + S().copyBarHtml(frac) + '</div>' +
       '<ul class="cgp-sections__results">' + lines + '</ul>' +
       (st.running ? '' : '<div class="cgp-roster__row cgp-roster__actions"><button type="button" class="cgp-roster__btn cgp-roster__btn--primary" data-act="close">Done</button></div>') +
       '</section>';
@@ -1710,6 +1724,7 @@
     var b = this.buildTasks();
     if (b.errors.length || !b.tasks.length || st.running) return;
     st.running = true;
+    st.finishShown = false;
     st.results = b.tasks.map(function (t) { return { task: t, result: null, step: 'Waiting' }; });
     this.render();
     var byTask = new Map();

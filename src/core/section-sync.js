@@ -1438,6 +1438,36 @@
     return { text: text, final: true, ok: there === n && !dateBad && !dateSkipped };
   }
 
+  /** How far one class's copy has got, 0..1, for the progress bar.
+   * step: the runner's step text; result: its outcome once known. Only a
+   * rough guide: Canvas's own copy is the long part, so it sits mid-way. */
+  function copyFraction(step, result) {
+    if (result) return result.pending ? 0.6 : 1;
+    if (!step || /^Waiting/.test(step)) return 0;
+    if (/^Canvas is copying/.test(step)) return 0.45;
+    if (/^(Setting dates|Updating dates|Class note|Finding the copy)/.test(step)) return 0.8;
+    return 0.2;
+  }
+
+  /** The copy's state at a glance, shared by the dialog and the page banner:
+   * a badge (spinning ring, then a check or "!") and a bar along the bottom.
+   * phase: 'running' | 'done' | 'attention'; frac: 0..1. No words: the
+   * headline beside it says what is happening. */
+  function copyBadgeHtml() {
+    return '<span class="cgp-copyprog__badge" aria-hidden="true"><svg viewBox="0 0 24 24">' +
+      '<circle class="cgp-copyprog__track" cx="12" cy="12" r="10"/>' +
+      '<circle class="cgp-copyprog__arc" cx="12" cy="12" r="10"/>' +
+      '<path class="cgp-copyprog__check" d="M7 12.5l3.2 3.2L17 9"/>' +
+      '<path class="cgp-copyprog__bang" d="M12 7v6.2M12 16.6v.2"/></svg></span>';
+  }
+  function copyBarHtml(frac) {
+    var pct = Math.round(Math.max(0, Math.min(1, frac || 0)) * 100);
+    return '<span class="cgp-copyprog__bar" aria-hidden="true"><span class="cgp-copyprog__fill" style="width:' + pct + '%"></span></span>';
+  }
+  /** A spinner restarts when its element is redrawn; starting it part-way
+   * round, by the clock, keeps every redraw in step with the last. */
+  function spinDelay() { return '--cgp-spin-delay:-' + (Date.now() % 1000) + 'ms'; }
+
   CGP.sectionSync = {
     editPageFromPath: editPageFromPath,
     resolveInline: resolveInline,
@@ -1447,6 +1477,10 @@
     inlineRowSummary: inlineRowSummary,
     inlineOutcome: inlineOutcome,
     inlineHeadline: inlineHeadline,
+    copyFraction: copyFraction,
+    copyBadgeHtml: copyBadgeHtml,
+    copyBarHtml: copyBarHtml,
+    spinDelay: spinDelay,
     TYPES: TYPES,
     DATE_LABELS: DATE_LABELS,
     dateFields: dateFields,
