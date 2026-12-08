@@ -49,6 +49,7 @@ require('./test-studio-class');
 require('./test-roster-format');
 require('./test-settings-sync');
 require('./test-settings-gear-totals');
+require('./test-assignment-delete');
 require('./test-self-update');
 require('./test-dynamic-scripts');
 require('./test-update-safety');

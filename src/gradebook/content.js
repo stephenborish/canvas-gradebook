@@ -258,7 +258,11 @@
     });
     // "Analyze Scores" in each assignment column's "..." menu and in
     // Canvas's Total column menu.
-    var scoreAnalysis = new CGP.ScoreAnalysisController({ model: model, adapter: adapter, settings: settings });
+    // "Delete Assignment" at the end of each assignment column's menu.
+    var assignmentDelete = CGP.AssignmentDeleteController
+      ? new CGP.AssignmentDeleteController({ model: model, api: api, writer: writer, courseId: courseId })
+      : null;
+    var scoreAnalysis = new CGP.ScoreAnalysisController({ model: model, adapter: adapter, settings: settings, deleter: assignmentDelete });
     // Clicking a student's name opens their overview.
     var studentInsights = CGP.StudentInsightsController
       ? new CGP.StudentInsightsController({ model: model, api: api, adapter: adapter, settings: settings, courseId: courseId })
@@ -562,6 +566,7 @@
       keyboard.start();
       paste.start();
       scoreAnalysis.start();
+      if (assignmentDelete) assignmentDelete.start();
       if (studentInsights) studentInsights.start();
       rosterExport.start();
       frozen.start();

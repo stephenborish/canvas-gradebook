@@ -485,6 +485,17 @@ with the same grading-period filter, shown as percentages. Each student in the h
 lists also gets their letter grade. Students with no graded work yet are counted but not included
 in the figures, and the Test Student is never included.
 
+### Delete Assignment, from the column menu
+
+The last item in every assignment column's `⋮` menu is **Delete Assignment**, in red. It asks
+first. The confirmation names the assignment and says how many students have turned it in or been
+graded (the Test Student isn't counted), and whether a quiz or discussion is deleted with it.
+**Cancel** has the focus, so Enter or Esc never deletes. After a delete, the gradebook reloads,
+waiting first for any grades still being saved, and offers **Undo** for ten minutes. Canvas keeps
+deleted assignments with their submissions, so one can also be brought back later from the course's
+**Restore Deleted Items** page (`/courses/<id>/undelete`). Canvas's own rules still apply: it refuses
+an item locked by a Blueprint course, for example, and the reason is shown in the dialog.
+
 ### Student overview, one click on a name
 
 Click any student's name in the gradebook and a panel opens with everything that says how that

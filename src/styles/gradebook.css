@@ -3028,6 +3028,68 @@ html.cgp-on .cgp-analyze-item:focus .cgp-analyze-pill {
   color: #0374b5;
 }
 
+/* "Delete Assignment" (assignment-delete.js): last in the menu, below a
+ * divider, in red with a trash icon. Canvas's hover/focus highlight turns
+ * red too, so it never looks like an ordinary item when pointed at. */
+html.cgp-on .cgp-menu-separated {
+  border-top: 1px solid #e1e5e8;
+  margin-top: 4px !important;
+  padding-top: 4px;
+}
+html.cgp-on .cgp-delete-item:not(:hover):not(:focus) { color: #b42318 !important; }
+html.cgp-on .cgp-delete-item:hover,
+html.cgp-on .cgp-delete-item:focus {
+  background: #b42318 !important;
+  color: #fff !important;
+}
+html.cgp-on .cgp-delete-label {
+  display: flex !important;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+}
+html.cgp-on .cgp-delete-icon { flex: none; }
+
+/* Its confirmation: the score panel's frame, narrow, with a red accent. */
+html.cgp-on .cgp-delete .cgp-stats__panel.cgp-delete__panel {
+  width: min(460px, 100%);
+  border-top: 4px solid #b42318;
+}
+html.cgp-on .cgp-delete__eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #b42318;
+}
+html.cgp-on .cgp-delete__eyebrow .cgp-delete-icon { width: 15px; height: 15px; }
+html.cgp-on .cgp-delete__impact {
+  margin: 2px 0 10px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  font-size: 14px;
+  line-height: 1.4;
+  background: #f3f5f7;
+  color: var(--cgp-muted);
+}
+html.cgp-on .cgp-delete__impact[data-impact="none"] { background: #f3f5f7; color: var(--cgp-ink); }
+html.cgp-on .cgp-delete__impact[data-impact="work"],
+html.cgp-on .cgp-delete__impact[data-impact="unknown"] {
+  background: #fdeceb;
+  color: #8c1d13;
+  font-weight: 600;
+  box-shadow: inset 3px 0 0 #b42318;
+}
+html.cgp-on .cgp-delete__note { margin: 0 0 10px; font-size: 13px; color: var(--cgp-ink); }
+html.cgp-on .cgp-delete__actions { display: flex; justify-content: flex-end; gap: 8px; }
+html.cgp-on .cgp-delete__go {
+  background: #b42318;
+  border-color: #b42318;
+  color: #fff;
+}
+html.cgp-on .cgp-roster__btn.cgp-delete__go:hover:not(:disabled) { background: #8c1d13; }
+html.cgp-on .cgp-delete__err { margin: 8px 0 0; font-size: 13px; color: #b42318; }
+html.cgp-on .cgp-delete__err:empty { display: none; }
+
 /* ======================================== gutter beside the global nav ==== */
 
 /* Canvas reserves room on the left of the page for its course navigation
