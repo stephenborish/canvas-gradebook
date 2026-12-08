@@ -825,11 +825,18 @@
       longDay = new Intl.DateTimeFormat(undefined, o).format(new Date(Date.UTC(parts[0], parts[1] - 1, parts[2])));
     } catch (e) { longDay = cal.formatDay(day, undefined, thisYear); }
     var n = ag.classes.length;
-    var summary = n ? n + (n === 1 ? ' class' : ' classes') + ' · ' + clock(ag.classes[0].start) + ' – ' +
+    // The count is of real courses: a lunch duty or a meeting on the
+    // calendar is shown in the list but is not a class. The time range still
+    // spans the whole day as the calendar has it.
+    var courseCount = ag.classes.filter(function (c) { return c.courseId && byId[c.courseId]; }).length;
+    var countText = courseCount + (courseCount === 1 ? ' class' : ' classes');
+    var summary = n ? countText + ' \u00b7 ' + clock(ag.classes[0].start) + ' \u2013 ' +
       clock(ag.classes[n - 1].end || ag.classes[n - 1].start) : 'No classes';
-    if (offset === 0 && n) {
-      var left = ag.classes.filter(function (c) { return c.state === 'next' || c.state === 'later' || c.state === 'now'; }).length;
-      summary = left ? summary : n + (n === 1 ? ' class' : ' classes') + ' · all done for today';
+    if (offset === 0 && courseCount) {
+      var left = ag.classes.filter(function (c) {
+        return c.courseId && byId[c.courseId] && (c.state === 'next' || c.state === 'later' || c.state === 'now');
+      }).length;
+      if (!left) summary = countText + ' \u00b7 all done for today';
     }
     var html = '<header class="cgp-today__head">' +
       '<div class="cgp-today__heading">' +

@@ -537,6 +537,7 @@ suite('dashboard: today’s classes panel', (test) => {
     a.ok(/No class time today/.test(html));
     a.ok(/Today/.test(html) && /Monday, November 30/.test(html));
     a.ok(/<span class="cgp-today__tag">A Day<\/span>/.test(html));
+    a.ok(/3 classes \u00b7 8:05 AM/.test(html), 'Lunch duty is listed but not counted: Bio, Physics, Chem');
     ctrl.apply();
     a.eq(doc.querySelectorAll('.cgp-today').length, 1, 'applying again adds nothing');
     values.dashboardSchedule = false;
