@@ -260,7 +260,7 @@
     // Canvas's Total column menu.
     // "Delete Assignment" at the end of each assignment column's menu.
     var assignmentDelete = CGP.AssignmentDeleteController
-      ? new CGP.AssignmentDeleteController({ model: model, api: api, writer: writer, courseId: courseId })
+      ? new CGP.AssignmentDeleteController({ model: model, api: api, writer: writer, courseId: courseId, settings: settings })
       : null;
     var scoreAnalysis = new CGP.ScoreAnalysisController({ model: model, adapter: adapter, settings: settings, deleter: assignmentDelete });
     // Clicking a student's name opens their overview.

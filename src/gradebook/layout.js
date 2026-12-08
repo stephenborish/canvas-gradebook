@@ -122,6 +122,7 @@
     this.settleQuickly();
     this.applyGeometry();
     this.bindShortcut();
+    this.bindTrayOutsideClose();
     this.bindResizeTracking();
     if (!this._resizeBound) {
       this._resizeBound = this.onWindowResize.bind(this);
@@ -338,6 +339,58 @@
       var opts = { key: 'Escape', code: 'Escape', keyCode: 27, which: 27, bubbles: true, cancelable: true };
       tray.dispatchEvent(new KeyboardEvent('keydown', opts));
     } catch (e) { /* nothing else to try */ }
+  };
+
+  /* Canvas's Gradebook Settings tray closes only from its own X or Cancel.
+   * A press anywhere outside it now closes it too, as a side panel should:
+   *  - not while it holds changes not yet applied (Canvas's Apply button is
+   *    enabled then): closing would throw them away without a word, so its
+   *    Apply and Cancel buttons pulse instead, pointing at the two ways out;
+   *  - never for a press in something the tray opened elsewhere on the page
+   *    (a select's list of options, a tooltip), on either gear that opens it,
+   *    in one of this extension's own panels or messages, or on the page's
+   *    scrollbar;
+   *  - never while View Options are being synced out of sight.
+   * The press itself still does what it was for (a grade cell is still
+   * selected): the tray is beside the gradebook, not over it. */
+  var TRAY_SIDE_PARTS = '[role="listbox"], [role="option"], [role="menu"], [role="menuitem"], [role="tooltip"], ' +
+    '[data-position-content], .cgp-settings-gear, .cgp-stats, .cgp-toast, .cgp-notice';
+
+  P.bindTrayOutsideClose = function () {
+    if (this._trayOutside) return;
+    var self = this;
+    this._trayOutside = function (e) {
+      if (e.button !== undefined && e.button !== 0) return;
+      var root = document.documentElement;
+      if (root.classList.contains('cgp-syncing-view-options')) return;
+      var t = e.target;
+      if (!t || t.nodeType !== 1 || t === root || !t.closest) return;
+      var tray = self.findSettingsTray();
+      if (!tray || tray.contains(t) || t.closest(TRAY_SIDE_PARTS)) return;
+      var gear = self.findSettingsButton();
+      if (gear && gear.contains(t)) return;
+      var apply = self.findTrayApplyButton(tray);
+      if (apply && !apply.disabled && apply.getAttribute('aria-disabled') !== 'true') {
+        self.nudgeTray(tray, apply);
+        return;
+      }
+      CGP.diag.bump('layout.settingsTray.closedOutside');
+      self.closeSettingsTray();
+    };
+    document.addEventListener('mousedown', this._trayOutside, true);
+  };
+
+  /* Unsaved changes: Apply and Cancel pulse once, the only ways out. */
+  P.nudgeTray = function (tray, apply) {
+    var buttons = [apply];
+    var all = tray.querySelectorAll('button, [role="button"]');
+    for (var i = 0; i < all.length; i++) if (buttonLabel(all[i]) === 'cancel') buttons.push(all[i]);
+    buttons.forEach(function (b) {
+      b.classList.remove('cgp-tray-nudge');
+      void b.offsetWidth;   // restart the pulse on a second press
+      b.classList.add('cgp-tray-nudge');
+      setTimeout(function () { b.classList.remove('cgp-tray-nudge'); }, 1300);
+    });
   };
 
   /* Canvas's own "View Options" checkboxes, mirrored in this extension's

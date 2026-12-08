@@ -10,6 +10,16 @@
  *     discussion with it.
  * Cancel has the focus, so Enter or Escape never deletes.
  *
+ * In a course linked with the teacher's other classes (Copy to other
+ * classes), each class's copy is looked for the way the copy dialog finds it
+ * (sync-runner.js survey(): a copy on Canvas's record, or the item this one
+ * was copied from; never a same-titled item that came from elsewhere). The
+ * classes that have one are listed, with a mark on those where students
+ * turned it in or were graded, under one box, "Also delete it from your
+ * other classes", off until ticked. Each copy is deleted the same way as
+ * here (its assignment, which takes a quiz or discussion with it), only
+ * once this one is, and Undo brings every one of them back.
+ *
  * Canvas only marks it deleted: its submissions and grades are kept, and it
  * can be brought back. Canvas's gradebook cannot drop a column on its own,
  * so the page reloads once grades being saved have landed; the reloaded page
@@ -41,6 +51,12 @@
     this.api = ctx.api;
     this.writer = ctx.writer || null;
     this.courseId = String(ctx.courseId);
+    this.settings = ctx.settings || (CGP.settings || null);
+    this.origin = ctx.origin || (typeof location !== 'undefined' ? location.origin : '');
+    this.copier = ctx.copier || (CGP.SectionCopier ? new CGP.SectionCopier({ api: this.api, origin: this.origin }) : null);
+    this.courseNames = ctx.courseNames || function (api) {
+      return CGP.teachingCourseList ? CGP.teachingCourseList(api) : Promise.resolve([]);
+    };
     this.session = ctx.session || defaultSession();
     this.reload = ctx.reload || function () { location.reload(); };
     this.now = ctx.now || function () { return Date.now(); };
@@ -61,9 +77,67 @@
     try { ss.removeItem(this.pendingKey()); } catch (e) { /* storage blocked */ }
     if (!rec || !rec.id || this.now() - (rec.at || 0) > UNDO_MS) return;
     var self = this;
-    CGP.ui.toast('Deleted “' + (rec.name || 'the assignment') + '”.', {
+    var copies = rec.copies || [];
+    var gone = copies.filter(function (c) { return c.ok; });
+    var kept = copies.filter(function (c) { return !c.ok; });
+    var where = gone.length ? ' here and in ' + (gone.length === 1 ? gone[0].name : gone.length + ' other classes') : '';
+    CGP.ui.toast('Deleted “' + (rec.name || 'the assignment') + '”' + where + '.', {
       action: { label: 'Undo', run: function () { self.undo(rec); } }
     });
+    if (kept.length) {
+      CGP.ui.notice('Not deleted in ' + kept.map(function (c) { return c.name + (c.error ? ' (' + c.error + ')' : ''); }).join('; ') + '.',
+        { id: 'cgp-delete-copies' });
+    }
+  };
+
+  /* The other classes' copies of this assignment, as the copy dialog finds
+   * them. [] when the course is not linked; null when they could not be read.
+   * Each: {courseId, assignmentId, name, work} (work: turned in or graded). */
+  P.findCopies = function (assignmentId) {
+    var sync = CGP.sectionSync;
+    var self = this;
+    var meta = this.model.assignment(assignmentId);
+    if (!meta || !sync || !this.copier || !this.settings) return Promise.resolve([]);
+    var sibs = sync.siblings(this.settings.values.sectionGroups, this.origin, this.courseId);
+    if (!sibs.length) return Promise.resolve([]);
+    var type = meta.quizId ? 'quiz' : (meta.discussionTopicId ? 'discussion' : 'assignment');
+    var srcId = type === 'quiz' ? meta.quizId : (type === 'discussion' ? meta.discussionTopicId : String(assignmentId));
+    var api = this.api;
+    var names = this.courseNames(api).then(null, function () { return []; });
+    return api.sectionItem(this.courseId, type, srcId).then(function (o) {
+      var item = sync.toItem(type, o);
+      if (!item) return null;
+      return self.copier.survey(self.courseId, [item], sibs, {}).then(function (sv) {
+        return Promise.all(sv.dests.map(function (d) {
+          var info = (d.items || {})[type + ':' + item.id];
+          if (d.error || !info || !info.destId || info.status === 'restore') return null;
+          // The copy's own assignment: a quiz's or discussion's is named on it.
+          var read = type === 'assignment' ? api.sectionItem(d.courseId, 'assignment', info.destId)
+            : api.sectionItem(d.courseId, type, info.destId).then(function (x) {
+              return x && x.assignment_id ? api.sectionItem(d.courseId, 'assignment', x.assignment_id) : null;
+            });
+          return read.then(function (a) {
+            if (!a || a.workflow_state === 'deleted') return null;
+            return { courseId: String(d.courseId), assignmentId: String(a.id),
+              work: !!(a.has_submitted_submissions || a.graded_submissions_exist) };
+          }, function () { return null; });
+        }));
+      });
+    }).then(function (found) {
+      if (!found) return [];
+      return names.then(function (list) {
+        return found.filter(Boolean).map(function (c) {
+          c.name = self.className(c.courseId, list);
+          return c;
+        });
+      });
+    }, function () { return null; });
+  };
+
+  P.className = function (id, list) {
+    for (var i = 0; i < (list || []).length; i++) if (String(list[i].id) === String(id)) return list[i].name || ('Course ' + id);
+    var g = CGP.sectionSync.groupFor(this.settings.values.sectionGroups, this.origin, id);
+    return (g && g.names && g.names[String(id)]) || ('Course ' + id);
   };
 
   /* Students with work in it: turned in, or graded (a grade, or excused). */
@@ -97,6 +171,7 @@
     var root = this.showDialog(name,
       '<div class="cgp-delete__impact" data-impact="loading" role="status">Checking for student work…</div>' +
       (goesWith ? '<p class="cgp-delete__note">' + esc(goesWith) + '</p>' : '') +
+      '<div class="cgp-delete__copies" data-copies="loading" role="status"></div>' +
       '<div class="cgp-roster__row cgp-roster__actions cgp-delete__actions">' +
       '<button type="button" class="cgp-roster__btn" data-act="cancel">Cancel</button>' +
       '<button type="button" class="cgp-roster__btn cgp-delete__go" data-act="delete">Delete</button></div>' +
@@ -104,6 +179,47 @@
     var cancel = root.querySelector('[data-act="cancel"]');
     var go = root.querySelector('[data-act="delete"]');
     try { cancel.focus(); } catch (e) { /* ignore */ }
+    var baseLabel = 'Delete';
+    var copies = [];
+    var also = function () {
+      var box = root.querySelector('[data-role="also"]');
+      return box && box.checked ? copies : [];
+    };
+    var label = function () {
+      var n = also().length;
+      return n ? 'Delete from ' + (n + 1) + ' classes' : baseLabel;
+    };
+    var copiesBox = root.querySelector('.cgp-delete__copies');
+    var linked = this.settings && CGP.sectionSync &&
+      CGP.sectionSync.siblings(this.settings.values.sectionGroups, this.origin, this.courseId).length;
+    if (!linked) copiesBox.parentNode.removeChild(copiesBox);
+    else {
+      copiesBox.textContent = 'Looking for copies in your other classes…';
+      this.findCopies(id).then(function (found) {
+        if (self._dialog !== root) return;
+        if (found === null) {
+          copiesBox.setAttribute('data-copies', 'unknown');
+          copiesBox.textContent = 'Copies in your other classes couldn’t be checked.';
+          return;
+        }
+        copies = found;
+        if (!found.length) {
+          copiesBox.setAttribute('data-copies', 'none');
+          copiesBox.textContent = 'Your other classes don’t have a copy.';
+          return;
+        }
+        copiesBox.setAttribute('data-copies', 'some');
+        copiesBox.innerHTML = '<label class="cgp-delete__also"><input type="checkbox" data-role="also"> ' +
+          'Also delete it from your other classes</label>' +
+          '<ul class="cgp-delete__classes">' + found.map(function (c) {
+            return '<li>' + esc(c.name) + (c.work ? ' <span class="cgp-delete__work">has student work</span>' : '') + '</li>';
+          }).join('') + '</ul>';
+        root.querySelector('[data-role="also"]').addEventListener('change', function () {
+          copiesBox.classList.toggle('is-on', !!this.checked);
+          if (!go.disabled) go.textContent = label();
+        });
+      });
+    }
     this.impact(id).then(function (n) {
       if (self._dialog !== root) return;
       var box = root.querySelector('.cgp-delete__impact');
@@ -113,7 +229,8 @@
       } else if (n > 0) {
         box.setAttribute('data-impact', 'work');
         box.textContent = n + (n === 1 ? ' student has' : ' students have') + ' turned it in or been graded.';
-        go.textContent = 'Delete with ' + (n === 1 ? '1 student’s' : n + ' students’') + ' work';
+        baseLabel = 'Delete with ' + (n === 1 ? '1 student’s' : n + ' students’') + ' work';
+        if (!go.disabled) go.textContent = label();
       } else {
         box.setAttribute('data-impact', 'none');
         box.textContent = 'No student has turned it in or been graded.';
@@ -126,12 +243,15 @@
         go.disabled = true;
         cancel.disabled = true;
         go.textContent = 'Deleting…';
-        self.remove(id, name).then(function (r) {
+        var box = root.querySelector('[data-role="also"]');
+        if (box) box.disabled = true;
+        self.remove(id, name, also()).then(function (r) {
           if (r.ok) { resolve(true); return; }
           if (self._dialog !== root) { resolve(false); return; }
           root.querySelector('.cgp-delete__err').textContent = r.error;
           go.disabled = false;
           cancel.disabled = false;
+          if (box) box.disabled = false;
           go.textContent = 'Try again';
           resolve(false);
         });
@@ -140,17 +260,36 @@
   };
 
   /* Send the delete; on success, reload once saves in flight have landed. */
-  P.remove = function (id, name) {
-    var self = this;
-    return this.api.deleteAssignment(this.courseId, id).then(function () { return true; }, function (err) {
-      // Already gone (another tab, or a lost answer to this one): the same
-      // as deleted, as far as this column is concerned.
+  /* Already gone (another tab, or a lost answer to an earlier try) is the
+   * same as deleted. */
+  function goneOk(p) {
+    return p.then(function () { return true; }, function (err) {
       if (err && err.status === 404) return true;
       throw err;
-    }).then(function () {
+    });
+  }
+
+  /* This one first; the other classes' copies only once it is gone, so a
+   * refusal here leaves every class as it was. */
+  P.remove = function (id, name, copies) {
+    var self = this;
+    copies = copies || [];
+    return goneOk(this.api.deleteAssignment(this.courseId, id)).then(function () {
       CGP.diag.bump('assignment.deleted');
+      var gate = CGP.util.pool ? CGP.util.pool(3) : function (f) { return f(); };
+      return Promise.all(copies.map(function (c) {
+        return gate(function () {
+          return goneOk(self.api.deleteAssignment(c.courseId, c.assignmentId)).then(function () {
+            return { courseId: c.courseId, assignmentId: c.assignmentId, name: c.name, ok: true };
+          }, function (err) {
+            return { courseId: c.courseId, assignmentId: c.assignmentId, name: c.name, ok: false,
+              error: CGP.util.describeApiError(err, { fallback: 'Canvas refused' }) };
+          });
+        });
+      }));
+    }).then(function (done) {
       try {
-        if (self.session) self.session.setItem(self.pendingKey(), JSON.stringify({ id: id, name: name, at: self.now() }));
+        if (self.session) self.session.setItem(self.pendingKey(), JSON.stringify({ id: id, name: name, at: self.now(), copies: done }));
       } catch (e) { /* no Undo after the reload, but it is deleted */ }
       return self.whenSaved().then(function () {
         self.close();
@@ -177,16 +316,30 @@
     });
   };
 
+  /* Bring one back and read it back: only Canvas having it again counts. */
+  P.restoreOne = function (courseId, assignmentId) {
+    var api = this.api;
+    return api.restoreAssignment(courseId, assignmentId).then(null, function () { return null; }).then(function () {
+      return api.assignmentExists(courseId, assignmentId);
+    }).then(null, function () { return false; });
+  };
+
   P.undo = function (rec) {
     var self = this;
     var name = rec.name || 'the assignment';
+    var copies = (rec.copies || []).filter(function (c) { return c.ok; });
     CGP.ui.toast('Restoring “' + name + '”…');
-    return this.api.restoreAssignment(this.courseId, rec.id).then(null, function () { return null; }).then(function () {
-      return self.api.assignmentExists(self.courseId, rec.id);
-    }).then(function (back) {
+    return this.restoreOne(this.courseId, rec.id).then(function (back) {
       if (!back) throw new Error('not restored');
-      CGP.ui.toast('Restored “' + name + '”. Reloading…');
-      setTimeout(function () { self.reload(); }, 900);
+      return Promise.all(copies.map(function (c) { return self.restoreOne(c.courseId, c.assignmentId); }));
+    }).then(function (backs) {
+      var missed = copies.filter(function (c, i) { return !backs[i]; });
+      if (missed.length) {
+        CGP.ui.notice('Restored here, but not in ' + missed.map(function (c) { return c.name; }).join(', ') +
+          '. Its Restore Deleted Items page can bring it back.', { id: 'cgp-delete-copies' });
+      }
+      CGP.ui.toast('Restored “' + name + '”' + (copies.length > missed.length ? ' in every class' : '') + '. Reloading…');
+      setTimeout(function () { self.reload(); }, missed.length ? 4000 : 900);
       return true;
     }).then(null, function () {
       var where = '/courses/' + encodeURIComponent(self.courseId) + '/undelete';

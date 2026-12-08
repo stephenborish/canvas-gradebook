@@ -353,3 +353,134 @@ suite('Delete Assignment: deleting, the reload, and Undo', (test) => {
     } finally { env.undo(); }
   });
 });
+
+/* Linked with classes 22, 33 and 44: 22 has a copy with student work, 33 a
+ * copy with none, 44 only a same-titled item that did not come from here. */
+function linked(CGP, opts) {
+  opts = opts || {};
+  const env = deleter(CGP, opts);
+  const { d, calls } = env;
+  d.settings = { values: { sectionGroups: [{ origin: 'https://school.instructure.com', courseIds: ['11', '22', '33', '44'], names: { 22: 'Block 2', 33: 'Block 4', 44: 'Block 6' } }] } };
+  d.origin = 'https://school.instructure.com';
+  d.courseNames = () => Promise.resolve([]);
+  const api = d.api;
+  api.sectionItem = (c, type, id) => {
+    if (c === '11') return Promise.resolve({ id: '7', name: 'Lab 4', submission_types: ['online_upload'] });
+    if (c === '22') return Promise.resolve({ id: id, has_submitted_submissions: true });
+    if (c === '33') return Promise.resolve({ id: id, has_submitted_submissions: false, graded_submissions_exist: false });
+    return Promise.reject(new Error('unexpected'));
+  };
+  const del = api.deleteAssignment;
+  api.deleteAssignment = (c, id) => {
+    if (opts.copyFails && c === opts.copyFails) { calls.push(['delete', c, id]); return Promise.reject(new CGP.CanvasApiError('Canvas 403', { status: 403 })); }
+    return del(c, id);
+  };
+  d.copier = { survey: (src, items, dests) => Promise.resolve({ dests: [
+    { courseId: '22', items: { 'assignment:7': { destId: '701', status: 'same' } } },
+    { courseId: '33', items: { 'assignment:7': { destId: '702', status: 'stale' } } },
+    { courseId: '44', items: { 'assignment:7': { destId: null, status: 'new', lookalike: { id: '9' } } } }
+  ].filter((x) => dests.indexOf(x.courseId) >= 0) }) };
+  return env;
+}
+
+suite('Delete Assignment: copies in the teacher’s other classes', (test) => {
+  test('the classes with a copy are listed, off until ticked; a same-titled item from elsewhere is not', async () => {
+    const env = setup();
+    try {
+      const { d, calls } = linked(env.CGP);
+      d.confirm('7');
+      await flush(); await flush(); await flush();
+      const box = d._dialog.querySelector('.cgp-delete__copies');
+      a.eq(box.getAttribute('data-copies'), 'some');
+      const items = box.querySelectorAll('li').map((li) => li.textContent);
+      a.deep(items, ['Block 2 has student work', 'Block 4']);
+      a.eq(d._dialog.querySelector('[data-role="also"]').checked, undefined, 'not ticked');
+      a.eq(d._dialog.querySelector('[data-act="delete"]').textContent, 'Delete with 2 students’ work');
+      a.eq(calls.length, 0, 'nothing deleted by looking');
+    } finally { env.undo(); }
+  });
+
+  test('left unticked, only this class’s assignment is deleted', async () => {
+    const env = setup();
+    try {
+      const { d, calls } = linked(env.CGP);
+      const done = d.confirm('7');
+      await flush(); await flush(); await flush();
+      click(d._dialog.querySelector('[data-act="delete"]'));
+      await done;
+      a.deep(calls, [['delete', '11', '7']]);
+    } finally { env.undo(); }
+  });
+
+  test('ticked: the button says how many classes, and each copy goes once this one has', async () => {
+    const env = setup();
+    try {
+      const { d, calls, session } = linked(env.CGP);
+      const done = d.confirm('7');
+      await flush(); await flush(); await flush();
+      const tick = d._dialog.querySelector('[data-role="also"]');
+      tick.checked = true;
+      (tick._listeners.change || []).forEach((f) => f.call(tick));
+      a.eq(d._dialog.querySelector('[data-act="delete"]').textContent, 'Delete from 3 classes');
+      click(d._dialog.querySelector('[data-act="delete"]'));
+      a.eq(await done, true);
+      a.deep(calls, [['delete', '11', '7'], ['delete', '22', '701'], ['delete', '33', '702']]);
+      const rec = JSON.parse(session.mem['cgp.deletedAssignment.11']);
+      a.deep(rec.copies.map((c) => [c.courseId, c.ok]), [['22', true], ['33', true]]);
+    } finally { env.undo(); }
+  });
+
+  test('refused here: no other class is touched', async () => {
+    const env = setup();
+    try {
+      const { d, calls } = linked(env.CGP, { deleteFails: new env.CGP.CanvasApiError('Canvas 403', { status: 403 }) });
+      const done = d.confirm('7');
+      await flush(); await flush(); await flush();
+      const tick = d._dialog.querySelector('[data-role="also"]');
+      tick.checked = true;
+      click(d._dialog.querySelector('[data-act="delete"]'));
+      a.eq(await done, false);
+      a.deep(calls, [['delete', '11', '7']]);
+    } finally { env.undo(); }
+  });
+
+  test('after the reload: the toast counts the classes, and one a copy stayed in is named', () => {
+    const env = setup();
+    try {
+      const session = memSession();
+      session.setItem('cgp.deletedAssignment.11', JSON.stringify({ id: '7', name: 'Lab 4', at: 1000, copies: [
+        { courseId: '22', assignmentId: '701', name: 'Block 2', ok: true },
+        { courseId: '33', assignmentId: '702', name: 'Block 4', ok: false, error: 'locked' }
+      ] }));
+      const { d } = deleter(env.CGP, { session, now: () => 2000 });
+      d.start();
+      a.eq(env.said.filter((x) => x.level === 'info')[0].text, 'Deleted “Lab 4” here and in Block 2.');
+      a.eq(env.said.filter((x) => x.level === 'notice')[0].text, 'Not deleted in Block 4 (locked).');
+    } finally { env.undo(); }
+  });
+
+  test('Undo brings back this one and every copy that was deleted', async () => {
+    const env = setup();
+    try {
+      const { d, calls } = deleter(env.CGP);
+      d.reload = () => {};
+      await d.undo({ id: '7', name: 'Lab 4', copies: [
+        { courseId: '22', assignmentId: '701', name: 'Block 2', ok: true },
+        { courseId: '33', assignmentId: '702', name: 'Block 4', ok: false }
+      ] });
+      a.deep(calls.filter((c) => c[0] === 'restore'), [['restore', '11', '7'], ['restore', '22', '701']]);
+      a.ok(env.said.some((x) => x.text === 'Restored “Lab 4” in every class. Reloading…'));
+    } finally { env.undo(); }
+  });
+
+  test('a course not linked to other classes shows no copies section', async () => {
+    const env = setup();
+    try {
+      const { d } = deleter(env.CGP);
+      d.settings = { values: { sectionGroups: [] } };
+      d.confirm('7');
+      await flush();
+      a.eq(d._dialog.querySelector('.cgp-delete__copies'), null);
+    } finally { env.undo(); }
+  });
+});

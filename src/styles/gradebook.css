@@ -3080,6 +3080,31 @@ html.cgp-on .cgp-delete__impact[data-impact="unknown"] {
   box-shadow: inset 3px 0 0 #b42318;
 }
 html.cgp-on .cgp-delete__note { margin: 0 0 10px; font-size: 13px; color: var(--cgp-ink); }
+/* The other classes' copies: one box, off until ticked, then red. */
+html.cgp-on .cgp-delete__copies {
+  margin: 0 0 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--cgp-hairline-strong);
+  border-radius: 8px;
+  font-size: 13px;
+  color: var(--cgp-muted);
+  transition: border-color .2s ease, background-color .2s ease;
+}
+html.cgp-on .cgp-delete__copies[data-copies="some"] { color: var(--cgp-ink); }
+html.cgp-on .cgp-delete__copies.is-on { border-color: #e3a29b; background: #fff7f6; }
+html.cgp-on .cgp-delete__also { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 14px; cursor: pointer; margin: 0; }
+html.cgp-on .cgp-delete__also input { width: 16px; height: 16px; margin: 0; accent-color: #b42318; }
+html.cgp-on .cgp-delete__classes { list-style: none; margin: 6px 0 0 24px; padding: 0; }
+html.cgp-on .cgp-delete__classes li { margin: 3px 0; display: flex; align-items: center; gap: 8px; }
+html.cgp-on .cgp-delete__copies:not(.is-on) .cgp-delete__classes { opacity: .7; }
+html.cgp-on .cgp-delete__work {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #fdeceb;
+  color: #8c1d13;
+}
 html.cgp-on .cgp-delete__actions { display: flex; justify-content: flex-end; gap: 8px; }
 html.cgp-on .cgp-delete__go {
   background: #b42318;
@@ -5751,4 +5776,15 @@ html.cgp-on .cgp-roster__tab .cgp-roster__tab-busy { display: none; }
 html.cgp-on .cgp-roster__tab--busy .cgp-roster__tab-busy { display: inline-block; }
 @media (prefers-reduced-motion: reduce) {
   html.cgp-on .cgp-roster__spinner { animation-duration: 2.4s; }
+}
+
+/* Gradebook Settings tray: a press outside it with changes not yet applied
+ * pulses Apply and Cancel (layout.js nudgeTray) instead of discarding them. */
+html.cgp-on .cgp-tray-nudge { animation: cgp-tray-nudge .6s ease-out 2; }
+@keyframes cgp-tray-nudge {
+  0% { box-shadow: 0 0 0 0 rgba(3, 116, 181, .55); }
+  100% { box-shadow: 0 0 0 10px rgba(3, 116, 181, 0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  html.cgp-on .cgp-tray-nudge { animation: none; outline: 3px solid rgba(3, 116, 181, .55); outline-offset: 2px; }
 }
