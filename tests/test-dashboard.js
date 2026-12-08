@@ -490,6 +490,119 @@ suite('dashboard: the page', (test) => {
   }));
 });
 
+suite('dashboard: today’s classes panel', (test) => {
+  test('the day’s classes in order, matched to courses; past / now / next on today', () => {
+    const CGP = load();
+    // 9:30 Monday: Bio (8:05-8:50) is over, Physics (9:10-9:55) is on, Lunch duty is next.
+    const nine30 = Date.UTC(2026, 10, 30, 14, 30);
+    const g = CGP.classOrder.agenda(OCC, COURSES, { tz: NY, now: nine30 });
+    a.eq(g.day, '2026-11-30');
+    a.deep(g.classes.map((c) => c.title), ['AP Bio P1', 'Physics', 'Lunch duty', 'Chem 2']);
+    a.deep(g.classes.map((c) => c.courseId), ['2', '3', null, '1'], 'lunch duty names no course');
+    a.deep(g.classes.map((c) => c.state), ['past', 'now', 'next', 'later']);
+    a.eq(g.classes[1].minutesLeft, 25);
+    a.eq(g.classes[2].minutesUntil, 120);
+    a.deep(g.allDay, ['A Day']);
+    a.deep(g.unscheduled, ['4', '5'], 'Advisory and Spanish have no class Monday, in Canvas order');
+  });
+
+  test('another day has no past / now / next', () => {
+    const CGP = load();
+    const g = CGP.classOrder.agenda(OCC, COURSES, { tz: NY, now: at('2026-11-30'), day: '2026-12-01' });
+    a.deep(g.classes.map((c) => c.courseId), ['5', '2']);
+    a.deep(g.classes.map((c) => c.state), [null, null]);
+    a.deep(g.unscheduled, ['1', '3', '4']);
+  });
+
+  test('off by default: no panel', () => withPage(({ doc, ctrl, values }) => {
+    values.dashboardSchedule = false;
+    values.courseCalendarUrl = URL;
+    ctrl.apply();
+    a.eq(doc.querySelector('.cgp-today'), null);
+  }));
+
+  test('on: under the Dashboard heading, classes as course links, the rest of the courses below', () => withPage(({ CGP, doc, page, ctrl, values }) => {
+    values.dashboardSchedule = true;
+    values.dashboardClassOrder = false;
+    values.courseCalendarUrl = URL;
+    ctrl.calendar = calendarRecord(CGP);
+    ctrl.apply();
+    const panel = doc.querySelector('.cgp-today');
+    a.ok(panel, 'shown');
+    a.eq(page.header.nextElementSibling, panel, 'right under the heading, above the cards');
+    const html = ctrl.todayHtml();
+    const links = [...html.matchAll(/href="\/courses\/(\d+)"/g)].map((m) => m[1]);
+    a.deep(links, ['2', '3', '1', '4'], 'Bio, Physics, Chem by time; Advisory (no time) last - every one a link');
+    a.ok(/<div class="cgp-today__row[^"]*cgp-today__row--plain[^"]*">[^]*?Lunch duty/.test(html), 'a calendar event that names no course is shown, not linked');
+    a.ok(/No class time today/.test(html));
+    a.ok(/Today/.test(html) && /Monday, November 30/.test(html));
+    a.ok(/<span class="cgp-today__tag">A Day<\/span>/.test(html));
+    a.ok(/3 classes \u00b7 8:05 AM/.test(html), 'Lunch duty is listed but not counted: Bio, Physics, Chem');
+    ctrl.apply();
+    a.eq(doc.querySelectorAll('.cgp-today').length, 1, 'applying again adds nothing');
+    values.dashboardSchedule = false;
+    ctrl.apply();
+    a.eq(doc.querySelector('.cgp-today'), null, 'turned off: gone');
+  }));
+
+  test('names are escaped; stepping days moves the panel', () => withPage(({ CGP, page, ctrl, values }) => {
+    values.dashboardSchedule = true;
+    values.courseCalendarUrl = URL;
+    const rec = calendarRecord(CGP);
+    rec.occ = OCC.concat([{ d: '2026-11-30', s: '15:00', e: '15:30', z: NY, t: '<img src=x onerror=alert(1)>' }]);
+    ctrl.calendar = rec;
+    ctrl.apply();
+    a.ok(!/<img/.test(ctrl.todayHtml()), 'escaped');
+    ctrl.todayDay = '2026-12-01';
+    const tue = ctrl.todayHtml();
+    a.ok(/Tomorrow/.test(tue) && /Spanish 3/.test(tue));
+    a.ok(/data-cgp-today="today"(?! disabled)/.test(tue), 'Today button enabled away from today');
+  }));
+
+  test('a day with only events, not classes, says so; the range runs to the latest end', () => withPage(({ CGP, ctrl, values }) => {
+    values.dashboardSchedule = true;
+    values.courseCalendarUrl = URL;
+    const rec = calendarRecord(CGP);
+    rec.occ = [
+      { d: '2026-11-30', s: '09:00', e: '10:00', z: NY, t: 'Faculty meeting' },
+      { d: '2026-11-30', s: '08:00', e: '11:30', z: NY, t: 'PD workshop' }
+    ];
+    ctrl.calendar = rec;
+    const html = ctrl.todayHtml();
+    a.ok(/No classes \u00b7 2 events \u00b7 8:00 – 11:30 AM/.test(html), 'not "0 classes", and to 11:30, not 10:00');
+  }));
+
+  test('no cards on the page (List View): only courses the calendar names are listed', () => withPage(({ CGP, doc, ctrl, values }) => {
+    values.dashboardSchedule = true;
+    values.courseCalendarUrl = URL;
+    ctrl.calendar = calendarRecord(CGP);
+    doc.querySelectorAll('.ic-DashboardCard').forEach((c) => c.parentElement.removeChild(c));
+    ctrl.courses = [
+      { id: '1', name: 'Chemistry 2', course_code: 'CHEM-2' },
+      { id: '5', name: 'Spanish 3', course_code: 'SPA-3' },
+      { id: '9', name: 'Old Course 2019', course_code: 'OLD' }
+    ];
+    const html = ctrl.todayHtml();
+    a.ok(/href="\/courses\/1"/.test(html) && /href="\/courses\/5"/.test(html), 'today\'s and this week\'s courses');
+    a.ok(!/Old Course 2019/.test(html), 'a finished course the calendar never names is not listed');
+  }));
+
+  test('a meeting that runs past midnight is on, not done, once it starts', () => {
+    const CGP = load();
+    const occ = [{ d: '2026-11-30', s: '22:00', e: '00:30', z: NY, t: 'Physics' }];
+    const g = CGP.classOrder.agenda(occ, COURSES, { tz: NY, now: Date.UTC(2026, 11, 1, 3, 30) });   // 10:30 PM
+    a.eq(g.classes[0].state, 'now');
+  });
+
+  test('no calendar connected: offers to connect one', () => withPage(({ doc, ctrl, values }) => {
+    values.dashboardSchedule = true;
+    values.courseCalendarUrl = '';
+    ctrl.apply();
+    a.ok(doc.querySelector('.cgp-today'));
+    a.ok(/data-cgp-today="connect"/.test(ctrl.todayHtml()));
+  }));
+});
+
 suite('dashboard: wiring', (test) => {
   test('manifest.json and script-manifest.js give the dashboard the same scripts, on Canvas’s root page only', () => {
     const { manifest } = pageScripts();
@@ -507,11 +620,16 @@ suite('dashboard: wiring', (test) => {
   });
 
   test('every dashboard style is scoped to the dashboard’s own classes', () => {
-    const cssText = fs.readFileSync(path.join(ROOT, 'src/styles/dashboard.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const cssText = fs.readFileSync(path.join(ROOT, 'src/styles/dashboard.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+      // An animation of our own (named cgp-...) has frames, not selectors.
+      .replace(/@keyframes cgp-[\w-]+\s*\{(?:[^{}]*\{[^{}]*\})*\s*\}/g, '')
+      // A media query's own rules are checked like any other.
+      .replace(/@media[^{]*\{/g, '');
     const selectors = cssText.split('}').map((b) => b.split('{')[0].trim()).filter(Boolean);
     selectors.forEach((group) => group.split(',').forEach((sel) => {
       const s = sel.trim();
       a.ok(s === 'html.cgp-dash' || /^html\.cgp-dash \.cgp-/.test(s), s);
+      a.ok(!/@keyframes/.test(s), 'an animation is named cgp-...: ' + s);
     }));
   });
 
@@ -520,11 +638,14 @@ suite('dashboard: wiring', (test) => {
     const html = fs.readFileSync(path.join(ROOT, 'src/options/options.html'), 'utf8');
     a.eq(CGP.DEFAULTS.dashboardStudentSearch, true);
     a.eq(CGP.DEFAULTS.dashboardClassOrder, false);
-    ['dashboardStudentSearch', 'dashboardClassOrder'].forEach((k) => {
+    a.eq(CGP.DEFAULTS.dashboardSchedule, false, 'the Today panel is off by default');
+    ['dashboardStudentSearch', 'dashboardClassOrder', 'dashboardSchedule'].forEach((k) => {
       a.ok(new RegExp('id="' + k + '" type="checkbox"').test(html), k + ' switch');
     });
     // On the Class Schedule tab, beside the calendar it uses.
     const panel = html.slice(html.indexOf('<h1>Class Schedule</h1>'));
     a.ok(panel.indexOf('id="dashboardClassOrder"') > 0 && panel.indexOf('id="dashboardClassOrder"') < panel.indexOf('class="schedule-connect"'));
+    a.ok(panel.indexOf('id="dashboardSchedule"') > panel.indexOf('id="dashboardClassOrder"') &&
+      panel.indexOf('id="dashboardSchedule"') < panel.indexOf('class="schedule-connect"'), 'next to the card-times switch');
   });
 });

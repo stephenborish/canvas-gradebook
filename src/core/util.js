@@ -190,6 +190,9 @@
     // are left exactly as Canvas draws them.
     dashboardStudentSearch: true,
     dashboardClassOrder: false,
+    // A Today panel at the top of the dashboard: the day's classes from the
+    // connected calendar, each a link to its course (off until turned on).
+    dashboardSchedule: false,
     // Cards that keep their place whatever the calendar says (a study hall,
     // a homework block): [{origin, courseId, at: 'first'|'last', name}],
     // set from the card's own clock/lock button on the dashboard.
