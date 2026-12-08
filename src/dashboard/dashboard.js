@@ -23,6 +23,13 @@
  *    Saved as the dashboardPins setting, so it follows the teacher to other
  *    computers.
  *
+ *  - Today's classes (dashboardSchedule, off until the teacher turns it on
+ *    in the Class Schedule tab): a panel at the top of the dashboard with the
+ *    day's classes from the connected calendar, in the order they meet, each
+ *    a link to its course - what is on now, what is next, what is done - and
+ *    under them every dashboard course with no class that day, still a link.
+ *    Arrows step to other days. Without a calendar it offers to connect one.
+ *
  * With no calendar connected - or the setting off - the cards are left
  * exactly as Canvas drew them. The order is a display order only: the cards
  * keep their place in the page (CSS `order`), and Canvas's own saved card
@@ -172,6 +179,9 @@
     this._observer = null;
     this._applySoon = null;
     this.pinMenu = null;        // the open "where this card goes" menu, if any
+    this.todayEl = null;        // the Today panel, while shown
+    this.todayDay = null;       // the day it shows, once the teacher steps off the default
+    this._todayHtml = '';
   }
 
   var P = DashboardController.prototype;
@@ -200,13 +210,17 @@
     }
     var tick = setInterval(function () { self.apply(); }, TICK_MS);
     if (tick && typeof tick.unref === 'function') tick.unref();   // Node (tests) only
+    // "Now" and "in 12 min" on the Today panel: redrawn each minute (cheap,
+    // and nothing in the page changes unless the text does).
+    var minute = setInterval(function () { if (self.todayEl) self.applyToday(); }, 60 * 1000);
+    if (minute && typeof minute.unref === 'function') minute.unref();
     this.apply();
     CGP.diag.log('dashboard.ready');
   };
 
   function isOurNode(n) {
     return !!(n && n.nodeType === 1 && ((n.className && /(^|\s)cgp-/.test(String(n.className))) ||
-      (n.closest && n.closest('.cgp-dash-search, .cgp-dash-time, .cgp-course-menu, .cgp-dash-pinmenu'))));
+      (n.closest && n.closest('.cgp-dash-search, .cgp-dash-time, .cgp-course-menu, .cgp-dash-pinmenu, .cgp-today'))));
   }
   function isOurMutation(rec) {
     if (isOurNode(rec.target)) return true;
@@ -287,6 +301,7 @@
     if (!isDashboardPath(location.pathname)) return;
     this.applySearch();
     this.applyOrder();
+    this.applyToday();
   };
 
   /* In the "Dashboard" heading's own row, between the title and Canvas's
@@ -654,6 +669,240 @@
     if (m.el.parentElement) m.el.parentElement.removeChild(m.el);
     m.anchor.setAttribute('aria-expanded', 'false');
     if (refocus && m.anchor.isConnected !== false) m.anchor.focus();
+  };
+
+
+  /* ------------------------------------------------------------ today's classes */
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (ch) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch];
+    });
+  }
+
+  /* A course colour Canvas painted on the card, or ''. Only plain colour
+   * values are kept: it goes into a style attribute. */
+  function cardColor(card) {
+    var hero = card.querySelector('.ic-DashboardCard__header_hero, .ic-DashboardCard__header_image');
+    var c = hero && hero.style ? String(hero.style.backgroundColor || '') : '';
+    return /^(#[0-9a-f]{3,8}|rgba?\([\d\s.,%]+\))$/i.test(c.trim()) ? c.trim() : '';
+  }
+
+  function duration(min) {
+    if (min < 60) return min + ' min';
+    var h = Math.floor(min / 60), m = min % 60;
+    return h + ' hr' + (m ? ' ' + m + ' min' : '');
+  }
+
+  var CHEVRON_L = '<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" focusable="false"><path d="M12.5 4.5 7 10l5.5 5.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  var CHEVRON_R = '<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" focusable="false"><path d="M7.5 4.5 13 10l-5.5 5.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  var GO = '<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" focusable="false"><path d="M7.5 4.5 13 10l-5.5 5.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  var CAL_ICON = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M3.5 9.5h17M8 3v4M16 3v4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
+
+  /* The courses the panel can link to: the dashboard's cards (what the
+   * teacher keeps on the dashboard, nickname first), else the courses they
+   * teach. */
+  P.todayCourses = function (cards) {
+    var byId = Object.create(null);
+    (this.courses || []).forEach(function (c) { byId[String(c.id)] = c; });
+    if (cards.length) {
+      return cards.map(function (c) {
+        var known = byId[c.id];
+        var sub = textOf(c.el, '.ic-DashboardCard__header-subtitle') || (known && known.course_code) || '';
+        return { id: c.id, names: c.names, name: c.names[0] || (known && known.name) || 'Course', sub: sub, color: cardColor(c.el) };
+      });
+    }
+    return (this.courses || []).map(function (c) {
+      return { id: String(c.id), names: [c.name, c.course_code].filter(Boolean), name: c.name || 'Course', sub: c.course_code || '', color: '' };
+    });
+  };
+
+  /* Above the course cards, under the "Dashboard" heading. */
+  P.todayHost = function () {
+    var header = document.querySelector('#dashboard .ic-Dashboard-header, .ic-Dashboard-header');
+    if (header && header.parentElement) return { parent: header.parentElement, after: header };
+    var dash = document.getElementById('dashboard') || document.getElementById('content');
+    return dash ? { parent: dash, before: dash.firstElementChild || null } : null;
+  };
+
+  P.removeToday = function () {
+    if (this.todayEl && this.todayEl.parentElement) this.todayEl.parentElement.removeChild(this.todayEl);
+    this.todayEl = null;
+    this._todayHtml = '';
+  };
+
+  P.applyToday = function () {
+    if (!this.settings.values.dashboardSchedule || !isDashboardPath(location.pathname)) { this.removeToday(); return; }
+    if (!this.calendarLoaded) return;
+    var html = this.todayHtml();
+    var host = this.todayHost();
+    if (!host) return;
+    var el = this.todayEl;
+    if (!el) {
+      el = document.createElement('section');
+      el.className = 'cgp-today';
+      el.setAttribute('aria-label', 'Your classes');
+      this.wireToday(el);
+      this.todayEl = el;
+    }
+    var placed = el.parentElement === host.parent && (host.after
+      ? host.after.nextElementSibling === el
+      : el.nextElementSibling === host.before);
+    if (!placed) {
+      if (host.after) {
+        if (host.after.nextElementSibling) host.parent.insertBefore(el, host.after.nextElementSibling);
+        else host.parent.appendChild(el);
+      } else if (host.before && host.before !== el) host.parent.insertBefore(el, host.before);
+      else host.parent.appendChild(el);
+    }
+    if (html !== this._todayHtml) {
+      this._todayHtml = html;
+      el.innerHTML = html;
+    }
+  };
+
+  P.wireToday = function (el) {
+    var self = this;
+    el.addEventListener('click', function (e) {
+      var b = e.target && e.target.closest ? e.target.closest('[data-cgp-today]') : null;
+      if (!b) return;
+      e.preventDefault();
+      var act = b.getAttribute('data-cgp-today');
+      if (act === 'connect') {
+        try { chrome.runtime.sendMessage({ type: 'cgp.openOptions', hash: 'schedule' }); } catch (err) { /* reload needed */ }
+        return;
+      }
+      var cur = self.todayDay || self._todayShown;
+      if (!cur) return;
+      if (act === 'prev') self.todayDay = C().addDays(cur, -1);
+      else if (act === 'next') self.todayDay = C().addDays(cur, 1);
+      else if (act === 'today') self.todayDay = null;
+      else if (act === 'jump') self.todayDay = b.getAttribute('data-day') || null;
+      self.applyToday();
+      var again = self.todayEl && self.todayEl.querySelector('[data-cgp-today="' + act + '"]');
+      if (again && typeof again.focus === 'function') again.focus();
+    });
+  };
+
+  P.todayHtml = function () {
+    var url = String(this.settings.values.courseCalendarUrl || '').trim();
+    if (!url) {
+      return '<div class="cgp-today__setup">' +
+        '<span class="cgp-today__setup-icon">' + CAL_ICON + '</span>' +
+        '<div class="cgp-today__setup-text"><strong>See today&rsquo;s classes here</strong>' +
+        '<span>Connect your class calendar and your day&rsquo;s classes show up at the top of your Dashboard, each one a link to its course.</span></div>' +
+        '<button type="button" class="cgp-today__btn cgp-today__btn--primary" data-cgp-today="connect">Connect my calendar</button></div>';
+    }
+    var rec = this.connectedCalendar();
+    if (!rec) {
+      return '<div class="cgp-today__setup cgp-today__setup--quiet"><span class="cgp-today__setup-icon">' + CAL_ICON + '</span>' +
+        '<div class="cgp-today__setup-text"><strong>Reading your class calendar&hellip;</strong></div></div>';
+    }
+    var cal = C();
+    var tz = this.zone(rec);
+    var now = this.now();
+    var today = cal.today(tz, now);
+    var defaultDay = CGP.classOrder.scheduleDay(rec.occ, tz, now);
+    var day = this.todayDay || defaultDay;
+    this._todayShown = day;
+    var courses = this.todayCourses(this.cards());
+    var byId = Object.create(null);
+    courses.forEach(function (c) { byId[c.id] = c; });
+    var ag = CGP.classOrder.agenda(rec.occ, courses, { day: day, tz: tz, now: now });
+    var h12 = cal.uses12Hour(typeof navigator !== 'undefined' ? navigator.language : undefined);
+    var clock = function (c) { return cal.formatClock(c, { hour12: h12 }); };
+    var thisYear = today.slice(0, 4);
+
+    // ---- head: which day, and how it relates to today
+    var offset = day === today ? 0 : day === cal.addDays(today, 1) ? 1 : day === cal.addDays(today, -1) ? -1 : (day > today ? 2 : -2);
+    var eyebrow = offset === 0 ? 'Today' : offset === 1 ? 'Tomorrow' : offset === -1 ? 'Yesterday'
+      : (this.todayDay ? (offset > 0 ? 'Coming up' : 'Earlier') : 'Next class day');
+    var longDay = day;
+    try {
+      var parts = day.split('-').map(Number);
+      var o = { timeZone: 'UTC', weekday: 'long', month: 'long', day: 'numeric' };
+      if (day.slice(0, 4) !== thisYear) o.year = 'numeric';
+      longDay = new Intl.DateTimeFormat(undefined, o).format(new Date(Date.UTC(parts[0], parts[1] - 1, parts[2])));
+    } catch (e) { longDay = cal.formatDay(day, undefined, thisYear); }
+    var n = ag.classes.length;
+    var summary = n ? n + (n === 1 ? ' class' : ' classes') + ' · ' + clock(ag.classes[0].start) + ' – ' +
+      clock(ag.classes[n - 1].end || ag.classes[n - 1].start) : 'No classes';
+    if (offset === 0 && n) {
+      var left = ag.classes.filter(function (c) { return c.state === 'next' || c.state === 'later' || c.state === 'now'; }).length;
+      summary = left ? summary : n + (n === 1 ? ' class' : ' classes') + ' · all done for today';
+    }
+    var html = '<header class="cgp-today__head">' +
+      '<div class="cgp-today__heading">' +
+        '<span class="cgp-today__eyebrow' + (offset === 0 ? ' cgp-today__eyebrow--today' : '') + '">' + esc(eyebrow) + '</span>' +
+        '<h2 class="cgp-today__title">' + esc(longDay) + '</h2>' +
+        '<p class="cgp-today__summary">' + esc(summary) +
+          ag.allDay.map(function (t) { return ' <span class="cgp-today__tag">' + esc(t) + '</span>'; }).join('') + '</p>' +
+      '</div>' +
+      '<nav class="cgp-today__nav" aria-label="Choose a day">' +
+        '<button type="button" class="cgp-today__arrow" data-cgp-today="prev" aria-label="Previous day" title="Previous day">' + CHEVRON_L + '</button>' +
+        '<button type="button" class="cgp-today__btn" data-cgp-today="today"' + (day === defaultDay ? ' disabled' : '') + '>' +
+          (defaultDay === today ? 'Today' : 'Next classes') + '</button>' +
+        '<button type="button" class="cgp-today__arrow" data-cgp-today="next" aria-label="Next day" title="Next day">' + CHEVRON_R + '</button>' +
+      '</nav></header>';
+
+    if (offset !== 0 && !this.todayDay && defaultDay !== today) {
+      html += '<p class="cgp-today__note">No classes today. Here is your next day of classes.</p>';
+    }
+
+    // ---- the day's classes, in the order they meet
+    var rows = ag.classes.map(function (c) {
+      var course = c.courseId ? byId[c.courseId] : null;
+      var cls = 'cgp-today__row' + (c.state ? ' is-' + c.state : '') + (course ? '' : ' cgp-today__row--plain');
+      var style = course && course.color ? ' style="--cgp-course:' + esc(course.color) + '"' : '';
+      var status = '';
+      if (c.state === 'now') status = '<span class="cgp-today__status cgp-today__status--now"><span class="cgp-today__pulse"></span>Now · ' + esc(duration(c.minutesLeft)) + ' left</span>';
+      else if (c.state === 'next') status = '<span class="cgp-today__status cgp-today__status--next">Next · in ' + esc(duration(c.minutesUntil)) + '</span>';
+      else if (c.state === 'past') status = '<span class="cgp-today__status cgp-today__status--past">Done</span>';
+      var name = course ? course.name : c.title;
+      var meta = [];
+      if (course && course.sub && course.sub !== name) meta.push(course.sub);
+      if (course && c.title && c.title !== name && meta.indexOf(c.title) < 0) meta.push(c.title);
+      if (c.loc) meta.push(c.loc);
+      if (!course) meta.unshift('Not a Canvas course');
+      var inner = '<span class="cgp-today__time"><span class="cgp-today__start">' + esc(clock(c.start)) + '</span>' +
+          (c.end && c.end !== c.start ? '<span class="cgp-today__end">' + esc(clock(c.end)) + '</span>' : '') + '</span>' +
+        '<span class="cgp-today__rail" aria-hidden="true"></span>' +
+        '<span class="cgp-today__main"><span class="cgp-today__name">' + esc(name) + '</span>' +
+          (meta.length ? '<span class="cgp-today__meta">' + esc(meta.join(' · ')) + '</span>' : '') + '</span>' +
+        status +
+        (course ? '<span class="cgp-today__go" aria-hidden="true">' + GO + '</span>' : '') +
+        (c.state === 'now' ? '<span class="cgp-today__progress" aria-hidden="true"><span style="width:' + Math.round(c.progress * 100) + '%"></span></span>' : '');
+      return course
+        ? '<li><a class="' + cls + '"' + style + ' href="/courses/' + esc(course.id) + '">' + inner + '</a></li>'
+        : '<li><div class="' + cls + '">' + inner + '</div></li>';
+    });
+    if (rows.length) {
+      html += '<ol class="cgp-today__list">' + rows.join('') + '</ol>';
+    } else {
+      var nextDay = cal.nextClassDay(rec.occ, day, tz, 1, 60);
+      html += '<div class="cgp-today__empty"><strong>No classes on this day.</strong>' +
+        (nextDay ? ' <button type="button" class="cgp-today__link" data-cgp-today="jump" data-day="' + esc(nextDay) + '">See ' +
+          esc(cal.formatDay(nextDay, undefined, thisYear)) + ' →</button>' : '') + '</div>';
+    }
+
+    // ---- every other course: no class this day, still a link
+    var rest = ag.unscheduled.map(function (id) { return byId[id]; }).filter(Boolean);
+    if (rest.length) {
+      html += '<div class="cgp-today__more"><h3 class="cgp-today__more-title">' +
+        (n ? 'No class time ' + (offset === 0 ? 'today' : 'this day') : 'Your courses') + '</h3><ul class="cgp-today__chips">' +
+        rest.map(function (c) {
+          var style = c.color ? ' style="--cgp-course:' + esc(c.color) + '"' : '';
+          return '<li><a class="cgp-today__chip"' + style + ' href="/courses/' + esc(c.id) + '">' +
+            '<span class="cgp-today__dot" aria-hidden="true"></span><span class="cgp-today__chip-text">' +
+            '<span class="cgp-today__chip-name">' + esc(c.name) + '</span>' +
+            (c.sub && c.sub !== c.name ? '<span class="cgp-today__chip-sub">' + esc(c.sub) + '</span>' : '') +
+            '</span><span class="cgp-today__go" aria-hidden="true">' + GO + '</span></a></li>';
+        }).join('') + '</ul></div>';
+    }
+    if (tz) {
+      html += '<p class="cgp-today__zone">Times in ' + esc(cal.zoneName(tz, now)) + ' from your class calendar.</p>';
+    }
+    return html;
   };
 
   CGP.DashboardController = DashboardController;

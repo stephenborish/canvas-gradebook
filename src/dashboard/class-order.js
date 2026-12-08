@@ -137,8 +137,64 @@
     return { day: day, today: today, order: order, slots: slots };
   }
 
+  /**
+   * One day's classes for the dashboard's Today panel, each matched to the
+   * course it names, plus the courses that have no class that day.
+   *
+   * occ, courses - as plan()
+   * opts.day  - 'YYYY-MM-DD' to show
+   * opts.tz   - the zone the day and times are read in
+   * opts.now  - ms; Date.now() if omitted (sets past / now / next on today)
+   *
+   * Returns {
+   *   day, today, allDay: ['A Day', ...],
+   *   classes: [{title, start, end, loc, courseId (null: names no course),
+   *              state: 'past' | 'now' | 'next' | 'later' | null (another day),
+   *              progress (0..1, 'now' only), minutesLeft, minutesUntil}],
+   *   unscheduled: course ids with no class that day, in Canvas's order
+   * }
+   */
+  function agenda(occ, courses, opts) {
+    opts = opts || {};
+    var cal = C();
+    var tz = opts.tz;
+    var now = opts.now === undefined ? Date.now() : opts.now;
+    var list = (courses || []).filter(function (c) { return c && c.id !== undefined && c.id !== null; })
+      .map(function (c) { return { id: String(c.id), names: (c.names || []).filter(Boolean) }; });
+    var today = cal.today(tz, now);
+    var day = opts.day || today;
+    var view = cal.dayView(Array.isArray(occ) ? occ : [], day, tz);
+    var namesOf = courseMatcher(list);
+    var met = Object.create(null);
+    var sawNext = false;
+    var classes = view.classes.filter(function (m) { return !!m.start; }).map(function (m) {
+      var ids = list.length ? namesOf(m.title) : [];
+      ids.forEach(function (id) { met[id] = true; });
+      var row = { title: m.title, start: m.start, end: m.end || null, loc: m.loc || '', courseId: ids[0] || null, state: null };
+      if (day === today) {
+        var startMs = cal.wallToMs(day, m.start, tz);
+        var endMs = m.end && m.end > m.start ? cal.wallToMs(day, m.end, tz) : startMs;
+        if (now >= endMs && endMs > startMs) row.state = 'past';
+        else if (now >= startMs && now < endMs) {
+          row.state = 'now';
+          row.progress = Math.max(0, Math.min(1, (now - startMs) / (endMs - startMs)));
+          row.minutesLeft = Math.max(1, Math.ceil((endMs - now) / 60000));
+        } else if (now >= startMs) row.state = 'past';
+        else {
+          row.state = sawNext ? 'later' : 'next';
+          row.minutesUntil = Math.max(1, Math.ceil((startMs - now) / 60000));
+          sawNext = true;
+        }
+      }
+      return row;
+    });
+    var unscheduled = list.filter(function (c) { return !met[c.id]; }).map(function (c) { return c.id; });
+    return { day: day, today: today, allDay: view.allDay, classes: classes, unscheduled: unscheduled };
+  }
+
   CGP.classOrder = {
     plan: plan,
+    agenda: agenda,
     scheduleDay: scheduleDay,
     LOOKAHEAD_DAYS: LOOKAHEAD_DAYS
   };
