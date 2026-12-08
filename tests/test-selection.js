@@ -773,7 +773,7 @@ suite('SelectionController & multi-cell bulk comment', (test) => {
     const applied = [];
     const kb = new CGP.KeyboardGradingController({
       adapter: {
-        cellInfo: () => null,
+        cellInfo: () => opts.cellInfo || null,
         activeCellInfo: () => null,
         activeCellEl: () => null,
         editorInput: () => null
@@ -789,12 +789,17 @@ suite('SelectionController & multi-cell bulk comment', (test) => {
         }),
         apply: (targets) => { applied.push.apply(applied, targets); return Promise.resolve(); }
       },
-      selection: { pending: opts.pending || '', size: () => targetsList.length, changedAt: 0, targets: () => targetsList,
+      selection: { pending: opts.pending || '', size: () => targetsList.length, changedAt: 1000, targets: () => targetsList,
+        keys: new Map(targetsList.map((t) => [CGP.gridMap.cellKey(t.assignmentId, t.userId), t])),
         setPending(v) { this.pending = v; } },
       settings: { values: { bulkConfirmThreshold: 99 } },
       requestPaint: () => {}
     });
-    return { CGP, kb, applied };
+    const asked = [];
+    globalThis.window = Object.assign(globalThis.window || {}, {
+      confirm: (msg) => { asked.push(msg); return opts.confirm === undefined ? true : opts.confirm; }
+    });
+    return { CGP, kb, applied, asked };
   }
   function keyEvent(key, extra) {
     const ev = Object.assign({ key, target: null, shiftKey: false, metaKey: false, ctrlKey: false, altKey: false,
@@ -804,7 +809,7 @@ suite('SelectionController & multi-cell bulk comment', (test) => {
 
   ['Delete', 'Backspace'].forEach((key) => {
     test(key + ' on a multi-cell selection clears every graded selected cell, not just the active one', () => {
-      const { CGP, kb, applied } = clearHarness({ cells: {
+      const { CGP, kb, applied, asked } = clearHarness({ cells: {
         '101:201': { grade: '8', score: 8 },
         '101:202': { grade: null, score: null, excused: true },
         '102:201': { grade: null, score: null }     // nothing to clear
@@ -814,7 +819,40 @@ suite('SelectionController & multi-cell bulk comment', (test) => {
       a.ok(ev.prevented, 'Canvas never sees the key, so it cannot clear just its active cell');
       a.eq(applied.map((t) => t.assignmentId + ':' + t.userId).join(','), '101:201,101:202');
       a.ok(applied.every((t) => t.parsed.kind === CGP.gradeOps.KIND.CLEAR), 'each write is a clear');
+      a.eq(asked.length, 1, 'asked first, even below the bulk-confirm threshold');
+      a.ok(/Delete the grades in 2 cells/.test(asked[0]), asked[0]);
     });
+  });
+
+  test('answering Cancel to the delete question clears nothing', () => {
+    const { kb, applied } = clearHarness({ confirm: false, cells: { '101:201': { grade: '8' }, '101:202': { grade: '9' } } });
+    kb.onKeyDown(keyEvent('Delete'));
+    a.eq(applied.length, 0);
+  });
+
+  test('Backspace in a field focused after the selection, outside it (a Notes cell), edits that field', () => {
+    const doc = domshim.install();
+    const cell = new domshim.FakeElement('div'); cell.classList.add('slick-cell'); doc.body.appendChild(cell);
+    const input = new domshim.FakeElement('input'); input.setAttribute('type', 'text'); cell.appendChild(input);
+    const { kb, applied } = clearHarness({ cellInfo: { columnType: 'custom_column' }, cells: { '101:201': { grade: '8' } } });
+    kb._lastTextFocusAt = 2000;   // after the selection (changedAt 1000)
+    const ev = keyEvent('Backspace', { target: input });
+    kb.onKeyDown(ev);
+    a.eq(ev.prevented, false, 'the key reaches the field');
+    a.eq(applied.length, 0, 'no grade is cleared');
+  });
+
+  test('Delete in the editor Canvas opened in the Shift-clicked end of the range still clears the whole range', () => {
+    const doc = domshim.install();
+    const cell = new domshim.FakeElement('div'); cell.classList.add('slick-cell'); doc.body.appendChild(cell);
+    const input = new domshim.FakeElement('input'); input.setAttribute('type', 'text'); cell.appendChild(input);
+    const { kb, applied } = clearHarness({ cellInfo: { columnType: 'assignment', assignmentId: '102', studentId: '201' },
+      cells: { '101:201': { grade: '8' }, '102:201': { grade: '7' } } });
+    kb._lastTextFocusAt = 2000;
+    const ev = keyEvent('Delete', { target: input });
+    kb.onKeyDown(ev);
+    a.ok(ev.prevented);
+    a.eq(applied.length, 3, 'every selected cell (one unknown to the model is sent too)');
   });
 
   test('Backspace with a pending bulk entry still just edits the typed value', () => {

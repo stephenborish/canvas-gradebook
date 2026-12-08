@@ -559,6 +559,41 @@ suite('dashboard: today’s classes panel', (test) => {
     a.ok(/data-cgp-today="today"(?! disabled)/.test(tue), 'Today button enabled away from today');
   }));
 
+  test('a day with only events, not classes, says so; the range runs to the latest end', () => withPage(({ CGP, ctrl, values }) => {
+    values.dashboardSchedule = true;
+    values.courseCalendarUrl = URL;
+    const rec = calendarRecord(CGP);
+    rec.occ = [
+      { d: '2026-11-30', s: '09:00', e: '10:00', z: NY, t: 'Faculty meeting' },
+      { d: '2026-11-30', s: '08:00', e: '11:30', z: NY, t: 'PD workshop' }
+    ];
+    ctrl.calendar = rec;
+    const html = ctrl.todayHtml();
+    a.ok(/No classes \u00b7 2 events \u00b7 8:00 – 11:30 AM/.test(html), 'not "0 classes", and to 11:30, not 10:00');
+  }));
+
+  test('no cards on the page (List View): only courses the calendar names are listed', () => withPage(({ CGP, doc, ctrl, values }) => {
+    values.dashboardSchedule = true;
+    values.courseCalendarUrl = URL;
+    ctrl.calendar = calendarRecord(CGP);
+    doc.querySelectorAll('.ic-DashboardCard').forEach((c) => c.parentElement.removeChild(c));
+    ctrl.courses = [
+      { id: '1', name: 'Chemistry 2', course_code: 'CHEM-2' },
+      { id: '5', name: 'Spanish 3', course_code: 'SPA-3' },
+      { id: '9', name: 'Old Course 2019', course_code: 'OLD' }
+    ];
+    const html = ctrl.todayHtml();
+    a.ok(/href="\/courses\/1"/.test(html) && /href="\/courses\/5"/.test(html), 'today\'s and this week\'s courses');
+    a.ok(!/Old Course 2019/.test(html), 'a finished course the calendar never names is not listed');
+  }));
+
+  test('a meeting that runs past midnight is on, not done, once it starts', () => {
+    const CGP = load();
+    const occ = [{ d: '2026-11-30', s: '22:00', e: '00:30', z: NY, t: 'Physics' }];
+    const g = CGP.classOrder.agenda(occ, COURSES, { tz: NY, now: Date.UTC(2026, 11, 1, 3, 30) });   // 10:30 PM
+    a.eq(g.classes[0].state, 'now');
+  });
+
   test('no calendar connected: offers to connect one', () => withPage(({ doc, ctrl, values }) => {
     values.dashboardSchedule = true;
     values.courseCalendarUrl = '';

@@ -756,9 +756,32 @@
       else host.parent.appendChild(el);
     }
     if (html !== this._todayHtml) {
+      // Redrawn each minute while a class is on: whatever had keyboard focus
+      // in the panel gets it back in the new markup.
+      var active = document.activeElement;
+      var hadFocus = active && active !== el && el.contains && el.contains(active) ? focusKey(active) : null;
       this._todayHtml = html;
       el.innerHTML = html;
+      if (hadFocus) this.focusToday(hadFocus);
     }
+  };
+
+  /* What identifies a control across a redraw: its action, or its link. */
+  function focusKey(node) {
+    var act = node.getAttribute && node.getAttribute('data-cgp-today');
+    if (act) return '[data-cgp-today="' + act + '"]';
+    var href = node.getAttribute && node.getAttribute('href');
+    return href ? '[href="' + href.replace(/["\\]/g, '') + '"]' : null;
+  }
+
+  /* Focus the control `sel` names, or - when it is gone or disabled (Today
+   * once on today, the jump to a day once there) - the day arrows. */
+  P.focusToday = function (sel) {
+    var el = this.todayEl;
+    if (!el || !sel) return;
+    var pick = el.querySelector(sel);
+    if (!pick || pick.disabled) pick = el.querySelector('[data-cgp-today="next"]');
+    if (pick && typeof pick.focus === 'function') pick.focus();
   };
 
   P.wireToday = function (el) {
@@ -779,8 +802,7 @@
       else if (act === 'today') self.todayDay = null;
       else if (act === 'jump') self.todayDay = b.getAttribute('data-day') || null;
       self.applyToday();
-      var again = self.todayEl && self.todayEl.querySelector('[data-cgp-today="' + act + '"]');
-      if (again && typeof again.focus === 'function') again.focus();
+      self.focusToday('[data-cgp-today="' + act + '"]');
     });
   };
 
@@ -805,7 +827,15 @@
     var defaultDay = CGP.classOrder.scheduleDay(rec.occ, tz, now);
     var day = this.todayDay || defaultDay;
     this._todayShown = day;
-    var courses = this.todayCourses(this.cards());
+    var cards = this.cards();
+    var courses = this.todayCourses(cards);
+    if (!cards.length) {
+      // No cards on the page (Canvas's List View or Recent Activity): the
+      // teacher's course list includes finished courses from past terms, so
+      // only the ones the calendar names in the coming weeks are listed.
+      var named = CGP.classOrder.plan(rec.occ, courses, { tz: tz, now: now }).slots;
+      courses = courses.filter(function (c) { return !!named[c.id]; });
+    }
     var byId = Object.create(null);
     courses.forEach(function (c) { byId[c.id] = c; });
     var ag = CGP.classOrder.agenda(rec.occ, courses, { day: day, tz: tz, now: now });
@@ -826,12 +856,15 @@
     } catch (e) { longDay = cal.formatDay(day, undefined, thisYear); }
     var n = ag.classes.length;
     // The count is of real courses: a lunch duty or a meeting on the
-    // calendar is shown in the list but is not a class. The time range still
-    // spans the whole day as the calendar has it.
+    // calendar is shown in the list but is not a class. The time range
+    // spans the whole day as the calendar has it, to the latest end.
     var courseCount = ag.classes.filter(function (c) { return c.courseId && byId[c.courseId]; }).length;
-    var countText = courseCount + (courseCount === 1 ? ' class' : ' classes');
-    var summary = n ? countText + ' \u00b7 ' + clock(ag.classes[0].start) + ' \u2013 ' +
-      clock(ag.classes[n - 1].end || ag.classes[n - 1].start) : 'No classes';
+    var lastEnd = ag.classes.reduce(function (m, c) { var e = c.end && c.end > c.start ? c.end : c.start; return e > m ? e : m; }, '');
+    var range = n ? cal.formatRange(ag.classes[0].start, lastEnd, { hour12: h12 }) : '';
+    var countText = courseCount
+      ? courseCount + (courseCount === 1 ? ' class' : ' classes')
+      : 'No classes \u00b7 ' + n + (n === 1 ? ' event' : ' events');
+    var summary = n ? countText + ' \u00b7 ' + range : 'No classes';
     if (offset === 0 && courseCount) {
       var left = ag.classes.filter(function (c) {
         return c.courseId && byId[c.courseId] && (c.state === 'next' || c.state === 'later' || c.state === 'now');

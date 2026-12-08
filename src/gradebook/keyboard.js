@@ -527,7 +527,16 @@
       // Delete / Backspace with nothing typed clears every selected cell.
       // Left to Canvas, only its one active cell was cleared and the rest of
       // the selection stayed highlighted with their grades untouched.
-      if ((key === 'Delete' || key === 'Backspace') && !this.selection.pending) {
+      // A text field focused AFTER the selection was built, in a cell that
+      // is NOT part of it (a Notes cell or another grade reached with Tab),
+      // is what the teacher is typing in: its Backspace edits that text and
+      // never clears the selected grades. The editor Canvas opens in the
+      // Shift-clicked end of a range is inside the selection, so it still
+      // clears them all.
+      var inSelection = !!(info && info.assignmentId && info.studentId && this.selection.keys &&
+        this.selection.keys.has(CGP.gridMap.cellKey(info.assignmentId, info.studentId)));
+      var freshEdit = isTextEntry(target) && !inSelection && this._lastTextFocusAt > this.selection.changedAt;
+      if ((key === 'Delete' || key === 'Backspace') && !this.selection.pending && !freshEdit) {
         e.preventDefault(); e.stopImmediatePropagation();
         if (e.repeat) return;   // a held key must not raise a confirmation per repeat
         this.clearSelection();
@@ -691,9 +700,12 @@
     }
     var count = built.targets.length;
     var threshold = this.settings.values.bulkConfirmThreshold;
-    if (count > threshold) {
+    // Deleting grades cannot be undone, and Backspace is pressed by habit:
+    // a clear of more than one cell always asks, whatever the threshold.
+    var isClear = built.targets[0].parsed.kind === CGP.gradeOps.KIND.CLEAR;
+    if (count > threshold || (isClear && count > 1)) {
       var label = CGP.gradeOps.describe(built.targets[0].parsed.kind);
-      var ok = window.confirm(built.targets[0].parsed.kind === CGP.gradeOps.KIND.CLEAR
+      var ok = window.confirm(isClear
         ? 'Delete the grades in ' + count + ' cells in this course?'
         : 'Apply ' + label + ' to ' + count + ' cells in this course?');
       if (!ok) {

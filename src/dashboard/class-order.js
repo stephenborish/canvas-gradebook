@@ -173,7 +173,10 @@
       var row = { title: m.title, start: m.start, end: m.end || null, loc: m.loc || '', courseId: ids[0] || null, state: null };
       if (day === today) {
         var startMs = cal.wallToMs(day, m.start, tz);
-        var endMs = m.end && m.end > m.start ? cal.wallToMs(day, m.end, tz) : startMs;
+        // An end at or before the start runs past midnight (or the feed gave
+        // none worth trusting): on until the end of the day, not over at once.
+        var endMs = m.end && m.end > m.start ? cal.wallToMs(day, m.end, tz)
+          : (m.end ? cal.wallToMs(cal.addDays(day, 1), '00:00', tz) : startMs);
         if (now >= endMs && endMs > startMs) row.state = 'past';
         else if (now >= startMs && now < endMs) {
           row.state = 'now';
