@@ -367,6 +367,10 @@
       if (!t || t.nodeType !== 1 || t === root || !t.closest) return;
       var tray = self.findSettingsTray();
       if (!tray || tray.contains(t) || t.closest(TRAY_SIDE_PARTS)) return;
+      // Inside another dialog (one Canvas opened over the tray, say): that is
+      // not the page beside the tray.
+      var other = t.closest('[role="dialog"], [role="alertdialog"], [aria-modal="true"]');
+      if (other && other !== tray) return;
       var gear = self.findSettingsButton();
       if (gear && gear.contains(t)) return;
       var apply = self.findTrayApplyButton(tray);
@@ -376,8 +380,27 @@
       }
       CGP.diag.bump('layout.settingsTray.closedOutside');
       self.closeSettingsTray();
+      self.keepFocusAfterTray();
     };
     document.addEventListener('mousedown', this._trayOutside, true);
+  };
+
+  /* Canvas's tray gives focus back to the gear that opened it as it closes,
+   * which lands after the press that closed it has focused what it was on (a
+   * grade cell, ready for a score). Focus goes back to that. */
+  P.keepFocusAfterTray = function () {
+    var self = this;
+    var wanted = null;
+    setTimeout(function () { wanted = document.activeElement; }, 0);
+    setTimeout(function () {
+      var now = document.activeElement;
+      if (!wanted || wanted === document.body || !wanted.isConnected || now === wanted) return;
+      var gear = self.findSettingsButton();
+      var stolen = !now || now === document.body ||
+        (now.closest && now.closest('.cgp-settings-gear')) || (gear && gear.contains(now));
+      if (!stolen) return;
+      try { wanted.focus({ preventScroll: true }); } catch (e) { /* it may not take focus */ }
+    }, 450);
   };
 
   /* Unsaved changes: Apply and Cancel pulse once, the only ways out. */

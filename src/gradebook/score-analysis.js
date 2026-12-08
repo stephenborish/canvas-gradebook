@@ -145,7 +145,9 @@
 
     // Delete goes last, apart from the rest, as destructive items do.
     if (!isTotal && this.deleter) {
-      var own = items.filter(function (it) { return it.closest('[role="menu"]') === menu; });
+      // Read after Analyze Scores went in: it may itself be the last item now.
+      var own = Array.prototype.slice.call(menu.querySelectorAll('[role="menuitem"]'))
+        .filter(function (it) { return it.closest('[role="menu"]') === menu; });
       var last = unitOf(menu, own[own.length - 1] || anchor);
       this.insertItem(menu, unit, anchor, {
         cls: 'cgp-delete-item', labelCls: 'cgp-delete-label', label: DELETE_LABEL, separate: true,

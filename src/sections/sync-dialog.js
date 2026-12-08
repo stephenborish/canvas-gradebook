@@ -609,12 +609,14 @@
       // The original is the one updated by writing onto it; the copy by
       // copying again.
       var ontoOrig = (dir === 'here') === m.hereIsOrig;
-      var run = ontoOrig
-        ? this.copier.applyBack(m.plan, { title: true, settings: true }, onStep).then(function (r) {
+      // A throw before the first promise still settles the run below, so
+      // the leave-page hold is always let go.
+      var run = Promise.resolve().then(function () { return ontoOrig
+        ? self.copier.applyBack(m.plan, { title: true, settings: true }, onStep).then(function (r) {
           r.undo = r.ok ? { origCourse: m.plan.origCourse, type: m.plan.type, origId: m.plan.origId } : null;
           return r;
         })
-        : this.matchCopy(m.plan, onStep);
+        : self.matchCopy(m.plan, onStep); });
       run.then(null, function (err) {
         return { ok: false, error: CGP.util.describeApiError(err, { fallback: 'Not updated.' }) };
       }).then(function (r) {

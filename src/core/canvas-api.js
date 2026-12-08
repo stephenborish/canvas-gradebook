@@ -577,11 +577,12 @@
     }).then(function (r) { return r.data; });
   };
 
-  /* Is the assignment there (not deleted)? Canvas answers 404 for one that is. */
+  /* The assignment, if it is there (not deleted), else null: Canvas
+   * answers 404 for a deleted one. */
   CanvasApi.prototype.assignmentExists = function (courseId, assignmentId) {
     return this.request('/api/v1/courses/' + courseId + '/assignments/' + encodeURIComponent(String(assignmentId)))
-      .then(function (r) { return !!(r.data && r.data.id !== undefined && r.data.workflow_state !== 'deleted'); }, function (err) {
-        if (err && err.status === 404) return false;
+      .then(function (r) { return r.data && r.data.id !== undefined && r.data.workflow_state !== 'deleted' ? r.data : null; }, function (err) {
+        if (err && err.status === 404) return null;
         throw err;
       });
   };

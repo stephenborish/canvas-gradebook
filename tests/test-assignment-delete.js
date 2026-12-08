@@ -313,10 +313,10 @@ suite('Delete Assignment: deleting, the reload, and Undo', (test) => {
       session.setItem('cgp.deletedAssignment.11', JSON.stringify({ id: '7', name: 'Lab 4', at: T }));
       const { d } = deleter(env.CGP, { session, now: () => T + 60000 });
       d.start();
-      const t = env.said.filter((x) => x.level === 'info');
+      const t = env.said.filter((x) => x.level === 'notice');
       a.eq(t.length, 1);
       a.eq(t[0].text, 'Deleted “Lab 4”.');
-      a.eq(t[0].opts.action.label, 'Undo');
+      a.deep(t[0].opts.actions.map((x) => x.label), ['Undo', 'Dismiss'], 'a notice: it stays, unlike a toast');
       a.eq(session.getItem('cgp.deletedAssignment.11'), null, 'offered once');
       env.said.length = 0;
       session.setItem('cgp.deletedAssignment.11', JSON.stringify({ id: '7', name: 'Lab 4', at: T }));
@@ -454,8 +454,8 @@ suite('Delete Assignment: copies in the teacher’s other classes', (test) => {
       ] }));
       const { d } = deleter(env.CGP, { session, now: () => 2000 });
       d.start();
-      a.eq(env.said.filter((x) => x.level === 'info')[0].text, 'Deleted “Lab 4” here and in Block 2.');
-      a.eq(env.said.filter((x) => x.level === 'notice')[0].text, 'Not deleted in Block 4 (locked).');
+      const notices = env.said.filter((x) => x.level === 'notice').map((x) => x.text);
+      a.deep(notices, ['Deleted “Lab 4” here and in Block 2.', 'Not deleted in Block 4 (locked).']);
     } finally { env.undo(); }
   });
 
@@ -481,6 +481,71 @@ suite('Delete Assignment: copies in the teacher’s other classes', (test) => {
       d.confirm('7');
       await flush();
       a.eq(d._dialog.querySelector('.cgp-delete__copies'), null);
+    } finally { env.undo(); }
+  });
+});
+
+suite('Delete Assignment: review fixes', (test) => {
+  test('Undo re-publishes an assignment Canvas brought back unpublished', async () => {
+    const env = setup();
+    try {
+      const { d, calls } = deleter(env.CGP);
+      d.reload = () => {};
+      d.api.assignmentExists = (c, id) => { calls.push(['exists', c, id]); return Promise.resolve({ id, published: false }); };
+      d.api.setItemPublished = (c, type, id, on) => { calls.push(['publish', c, id, on]); return Promise.resolve({}); };
+      await d.undo({ id: '7', name: 'Lab 4', published: true, copies: [
+        { courseId: '22', assignmentId: '701', name: 'Block 2', ok: true, published: false }
+      ] });
+      a.deep(calls.filter((c) => c[0] === 'publish'), [['publish', '11', '7', true]], 'only the one that was published');
+    } finally { env.undo(); }
+  });
+
+  test('a refused restore here still restores the other classes, and names what is left', async () => {
+    const env = setup();
+    try {
+      const { d, calls } = deleter(env.CGP);
+      d.reload = () => {};
+      d.api.assignmentExists = (c) => Promise.resolve(c === '11' ? null : { published: true });
+      a.eq(await d.undo({ id: '7', name: 'Lab 4', copies: [{ courseId: '22', assignmentId: '701', name: 'Block 2', ok: true }] }), false);
+      a.deep(calls.filter((c) => c[0] === 'restore').map((c) => c[1]), ['11', '22'], 'Block 2 was tried too');
+      const n = env.said.filter((x) => x.level === 'notice')[0];
+      a.ok(/couldn’t be restored from here/.test(n.text), n.text);
+    } finally { env.undo(); }
+  });
+
+  test('a linked class that could not be read is never reported as having no copy', async () => {
+    const env = setup();
+    try {
+      const { d } = linked(env.CGP);
+      d.copier = { survey: () => Promise.resolve({ dests: [{ courseId: '22', error: 'Couldn’t read this class', items: {} }] }) };
+      a.eq(await d.findCopies('7'), null);
+    } finally { env.undo(); }
+  });
+
+  test('×, the backdrop or Esc settle confirm() as a Cancel', async () => {
+    const env = setup();
+    try {
+      const { d, calls } = deleter(env.CGP);
+      const done = d.confirm('7');
+      click(d._dialog.querySelector('.cgp-stats__close'));
+      a.eq(await done, false);
+      a.eq(calls.length, 0);
+    } finally { env.undo(); }
+  });
+
+  test('Delete Assignment stays last when Canvas’s anchor item is the last one', () => {
+    const env = setup();
+    try {
+      const menu = menuWith(['Sort by', 'Message Students Who', 'Set Default Grade']);
+      env.doc.body.appendChild(menu);
+      const { d } = deleter(env.CGP);
+      const ctrl = new env.CGP.ScoreAnalysisController({ model: model(), adapter: {}, settings: { values: {} }, deleter: d });
+      ctrl._lastTrigger = { kind: 'assignment', assignmentId: '7', at: Date.now() };
+      ctrl.decorateMenu(menu);
+      const del = menu.querySelector('.cgp-delete-item');
+      const an = menu.querySelector('.cgp-analyze-item');
+      a.eq(menu.children.indexOf(an), 3);
+      a.eq(menu.children.indexOf(del), 4, 'after Analyze Scores, last');
     } finally { env.undo(); }
   });
 });

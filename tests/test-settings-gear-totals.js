@@ -378,6 +378,31 @@ suite('Gradebook Settings: a press outside the tray closes it', (test) => {
     a.ok(t.cancel.classList.contains('cgp-tray-nudge'));
   });
 
+  test('focus the tray hands back to its gear as it closes goes back to the cell that was pressed', async () => {
+    const t = setup();
+    const gear = new domshim.FakeElement('button');
+    gear.classList.add('cgp-settings-gear');
+    t.doc.body.appendChild(gear);
+    t.layout.findSettingsButton = () => null;
+    t.press(t.cell);
+    t.cell.focus();                                   // the press focuses the cell
+    await new Promise((r) => setTimeout(r, 10));
+    gear.focus();                                     // the tray, closing, returns focus to its gear
+    await new Promise((r) => setTimeout(r, 500));
+    a.eq(t.doc.activeElement, t.cell);
+  });
+
+  test('a press inside another dialog (one opened over the tray) leaves it open', () => {
+    const t = setup();
+    const other = new domshim.FakeElement('div');
+    other.setAttribute('role', 'alertdialog');
+    const ok = new domshim.FakeElement('button');
+    other.appendChild(ok);
+    t.doc.body.appendChild(other);
+    t.press(ok);
+    a.eq(t.closes(), 0);
+  });
+
   test('a right-click, a press on the page’s scrollbar, or a sync out of sight never closes it', () => {
     const t = setup();
     t.layout._trayOutside({ target: t.cell, button: 2 });
