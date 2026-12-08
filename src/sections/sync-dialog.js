@@ -1356,7 +1356,11 @@
     var phase = 'running';
     if (!st.running) {
       var bad = st.results.filter(function (r) { return !r.result || !r.result.ok; });
-      phase = bad.length ? 'attention' : 'done';
+      // A copy made with something left undone (its due date refused, say)
+      // shows "!" in its row: the header is amber too, never green above it,
+      // as the page banner after Save is.
+      var warned = st.results.some(function (r) { return r.result && r.result.ok && r.result.warnings && r.result.warnings.length; });
+      phase = bad.length || warned ? 'attention' : 'done';
       var names = [];
       st.results.forEach(function (r) { var n = self.courseName(r.task.destCourseId); if (names.indexOf(n) < 0) names.push(n); });
       var list = names.length > 2 ? names.length + ' classes' : names.join(' and ');
