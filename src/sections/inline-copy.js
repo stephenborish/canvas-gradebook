@@ -812,8 +812,25 @@
   P.banner = function (item, dests, intent, rec) {
     var self = this;
     var box = document.createElement('div');
-    box.className = 'cgp-inline-banner';
-    box.setAttribute('role', 'status');
+    box.className = 'cgp-inline-banner cgp-copyprog';
+    box.setAttribute('data-phase', 'running');
+    // The badge and bar are drawn once and only restyled, so the spinner
+    // and the bar's growth run smoothly while the text inside is redrawn.
+    var badge = document.createElement('span');
+    badge.innerHTML = S().copyBadgeHtml();
+    var holdKey = 'banner:' + token();
+    var main = document.createElement('div');
+    main.className = 'cgp-copyprog__main';
+    main.setAttribute('role', 'status');
+    var bar = document.createElement('span');
+    bar.className = 'cgp-copyprog__bar';
+    bar.setAttribute('aria-hidden', 'true');
+    var fill = document.createElement('span');
+    fill.className = 'cgp-copyprog__fill';
+    bar.appendChild(fill);
+    box.appendChild(badge);
+    box.appendChild(main);
+    box.appendChild(bar);
     var lines = {};
     dests.forEach(function (d) { lines[d] = rec && rec.lines && rec.lines[d] ? clone(rec.lines[d]) : { step: 'Waiting', phase: 'waiting' }; });
     var title = item.title || S().TYPES[item.type].label;
@@ -852,8 +869,16 @@
     function paint() {
       var outs = outcomes();
       var head = S().inlineHeadline(outs, title);
-      box.innerHTML = '<div class="cgp-sections-notice__head"><strong data-headline>' + esc(head.text) + '</strong>' +
-        (head.final ? '<button type="button" class="cgp-sections__x" aria-label="Close">×</button>' : '') + '</div>' +
+      var frac = dests.reduce(function (sum, d) {
+        var l = lines[d];
+        return sum + (l.error || l.unknown ? 1 : S().copyFraction(l.step, l.result));
+      }, 0) / (dests.length || 1);
+      box.setAttribute('data-phase', head.final ? (head.ok ? 'done' : 'attention') : 'running');
+      S().holdPage(holdKey, !head.final);
+      fill.style.width = Math.round((head.final ? 1 : frac) * 100) + '%';
+      main.setAttribute('style', S().spinDelay());
+      main.innerHTML = '<div class="cgp-sections-notice__head"><strong data-headline>' + esc(head.text) + '</strong>' +
+        (head.final ? '<button type="button" class="cgp-sections__x" aria-label="Close">×</button>' : S().stayHtml()) + '</div>' +
         dests.map(function (d, i) {
           var l = lines[d];
           var o = outs[i];
@@ -864,7 +889,9 @@
           var btn = '';
           if (o.state === 'date-failed' && r && r.destId && l.iso) btn = ' <button type="button" class="cgp-board__link" data-retry-date="' + esc(d) + '">Retry due date</button>';
           else if (o.state === 'failed' && l.retry === 'copy') btn = ' <button type="button" class="cgp-board__link" data-retry-copy="' + esc(d) + '">Try again</button>';
-          return '<div class="cgp-sections-notice__line" data-line="' + esc(d) + '" data-state="' + o.state + '"><span class="cgp-inline-banner__icon">' + icon + '</span> <strong>' +
+          var waiting = o.state === 'working' && (!l.step || /^Waiting/.test(l.step));
+          return '<div class="cgp-sections-notice__line" data-line="' + esc(d) + '" data-state="' + o.state + '"' + (waiting ? ' data-waiting' : '') + '>' +
+            '<span class="cgp-inline-banner__icon">' + icon + '</span> <strong>' +
             esc(self.name(d)) + '</strong> · <span data-label>' + esc(o.label) + '</span>' + (o.detail ? ': ' + esc(o.detail) : '') + link + btn + warns + '</div>';
         }).join('');
       return head;
@@ -873,6 +900,7 @@
     host.insertBefore(box, host.firstChild);
     var api = {
       el: box,
+      main: main,
       lines: lines,
       busy: {},
       set: function (d, patch) {
@@ -899,7 +927,12 @@
         if (head.ok) CGP.ui.toast(head.text + '.');
         else CGP.ui.error(head.text + '. See the top of the page.');
       },
-      done: function (msg) { box.innerHTML = '<div class="cgp-sections-notice__line">' + esc(msg) + '</div>'; }
+      done: function (msg) {
+        S().holdPage(holdKey, false);
+        box.setAttribute('data-phase', 'attention');
+        fill.style.width = '100%';
+        main.innerHTML = '<div class="cgp-sections-notice__line">' + esc(msg) + '</div>';
+      }
     };
     box.addEventListener('click', function (e) {
       var t = e.target;

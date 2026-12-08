@@ -122,6 +122,11 @@ suite('copy dialog: one row per class', test => {
     a.ok(html.includes('both classes now have its version'));
     a.ok(html.includes('data-act="undo-one"'));
     a.ok(html.includes('Done.'));
+    a.ok(html.includes('data-phase="done"'), 'everything finished: green');
+    // A copy made, but with something left undone (its due date refused):
+    // its row shows "!", so the header is amber, never green above it.
+    c.state.results[0].result = Object.assign({}, c.state.results[0].result, { warnings: ['Its due date was not set.'] });
+    a.ok(c.renderResults().includes('data-phase="attention"'));
   });
 
   test('two classes’ versions cannot both be brought here', () => {

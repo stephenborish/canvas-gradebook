@@ -122,6 +122,7 @@
     this.settleQuickly();
     this.applyGeometry();
     this.bindShortcut();
+    this.bindTrayOutsideClose();
     this.bindResizeTracking();
     if (!this._resizeBound) {
       this._resizeBound = this.onWindowResize.bind(this);
@@ -338,6 +339,81 @@
       var opts = { key: 'Escape', code: 'Escape', keyCode: 27, which: 27, bubbles: true, cancelable: true };
       tray.dispatchEvent(new KeyboardEvent('keydown', opts));
     } catch (e) { /* nothing else to try */ }
+  };
+
+  /* Canvas's Gradebook Settings tray closes only from its own X or Cancel.
+   * A press anywhere outside it now closes it too, as a side panel should:
+   *  - not while it holds changes not yet applied (Canvas's Apply button is
+   *    enabled then): closing would throw them away without a word, so its
+   *    Apply and Cancel buttons pulse instead, pointing at the two ways out;
+   *  - never for a press in something the tray opened elsewhere on the page
+   *    (a select's list of options, a tooltip), on either gear that opens it,
+   *    in one of this extension's own panels or messages, or on the page's
+   *    scrollbar;
+   *  - never while View Options are being synced out of sight.
+   * The press itself still does what it was for (a grade cell is still
+   * selected): the tray is beside the gradebook, not over it. */
+  var TRAY_SIDE_PARTS = '[role="listbox"], [role="option"], [role="menu"], [role="menuitem"], [role="tooltip"], ' +
+    '[data-position-content], .cgp-settings-gear, .cgp-stats, .cgp-toast, .cgp-notice';
+
+  P.bindTrayOutsideClose = function () {
+    if (this._trayOutside) return;
+    var self = this;
+    this._trayOutside = function (e) {
+      if (e.button !== undefined && e.button !== 0) return;
+      var root = document.documentElement;
+      if (root.classList.contains('cgp-syncing-view-options')) return;
+      var t = e.target;
+      if (!t || t.nodeType !== 1 || t === root || !t.closest) return;
+      var tray = self.findSettingsTray();
+      if (!tray || tray.contains(t) || t.closest(TRAY_SIDE_PARTS)) return;
+      // Inside another dialog (one Canvas opened over the tray, say): that is
+      // not the page beside the tray.
+      var other = t.closest('[role="dialog"], [role="alertdialog"], [aria-modal="true"]');
+      if (other && other !== tray) return;
+      var gear = self.findSettingsButton();
+      if (gear && gear.contains(t)) return;
+      var apply = self.findTrayApplyButton(tray);
+      if (apply && !apply.disabled && apply.getAttribute('aria-disabled') !== 'true') {
+        self.nudgeTray(tray, apply);
+        return;
+      }
+      CGP.diag.bump('layout.settingsTray.closedOutside');
+      self.closeSettingsTray();
+      self.keepFocusAfterTray();
+    };
+    document.addEventListener('mousedown', this._trayOutside, true);
+  };
+
+  /* Canvas's tray gives focus back to the gear that opened it as it closes,
+   * which lands after the press that closed it has focused what it was on (a
+   * grade cell, ready for a score). Focus goes back to that. */
+  P.keepFocusAfterTray = function () {
+    var self = this;
+    var wanted = null;
+    setTimeout(function () { wanted = document.activeElement; }, 0);
+    setTimeout(function () {
+      var now = document.activeElement;
+      if (!wanted || wanted === document.body || !wanted.isConnected || now === wanted) return;
+      var gear = self.findSettingsButton();
+      var stolen = !now || now === document.body ||
+        (now.closest && now.closest('.cgp-settings-gear')) || (gear && gear.contains(now));
+      if (!stolen) return;
+      try { wanted.focus({ preventScroll: true }); } catch (e) { /* it may not take focus */ }
+    }, 450);
+  };
+
+  /* Unsaved changes: Apply and Cancel pulse once, the only ways out. */
+  P.nudgeTray = function (tray, apply) {
+    var buttons = [apply];
+    var all = tray.querySelectorAll('button, [role="button"]');
+    for (var i = 0; i < all.length; i++) if (buttonLabel(all[i]) === 'cancel') buttons.push(all[i]);
+    buttons.forEach(function (b) {
+      b.classList.remove('cgp-tray-nudge');
+      void b.offsetWidth;   // restart the pulse on a second press
+      b.classList.add('cgp-tray-nudge');
+      setTimeout(function () { b.classList.remove('cgp-tray-nudge'); }, 1300);
+    });
   };
 
   /* Canvas's own "View Options" checkboxes, mirrored in this extension's

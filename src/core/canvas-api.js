@@ -552,6 +552,41 @@
     }).then(function (r) { return r.data; });
   };
 
+  /* Delete an assignment (Canvas's own Delete on the assignment's page).
+   * Canvas keeps it, its submissions and grades, as deleted: it can be
+   * restored (restoreAssignment, or the course's Restore Deleted Items
+   * page). A quiz's or graded discussion's assignment takes its quiz or
+   * discussion with it. Sent once: a lost answer may hide a delete that
+   * went through, and a second one would then report a misleading 404. */
+  CanvasApi.prototype.deleteAssignment = function (courseId, assignmentId) {
+    return this.request('/api/v1/courses/' + courseId + '/assignments/' + encodeURIComponent(String(assignmentId)), {
+      method: 'DELETE',
+      retries: 0,
+      idempotent: false
+    }).then(function (r) { return r.data; });
+  };
+
+  /* Bring a deleted assignment back: the request Canvas's Restore Deleted
+   * Items page sends (there is no REST verb for it). Restoring twice changes
+   * nothing. Whether it worked is read back (assignmentExists), never taken
+   * from this answer: the page's route may answer with a page. */
+  CanvasApi.prototype.restoreAssignment = function (courseId, assignmentId) {
+    return this.request('/courses/' + courseId + '/undelete/assignment_' + encodeURIComponent(String(assignmentId)), {
+      method: 'POST',
+      retries: 0
+    }).then(function (r) { return r.data; });
+  };
+
+  /* The assignment, if it is there (not deleted), else null: Canvas
+   * answers 404 for a deleted one. */
+  CanvasApi.prototype.assignmentExists = function (courseId, assignmentId) {
+    return this.request('/api/v1/courses/' + courseId + '/assignments/' + encodeURIComponent(String(assignmentId)))
+      .then(function (r) { return r.data && r.data.id !== undefined && r.data.workflow_state !== 'deleted' ? r.data : null; }, function (err) {
+        if (err && err.status === 404) return null;
+        throw err;
+      });
+  };
+
   /* ------------------------------------------------------- posting grades */
 
   /* Canvas's GraphQL endpoint, same session and same CSRF token as the REST

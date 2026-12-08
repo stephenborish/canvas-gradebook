@@ -126,7 +126,7 @@
       for (var i = 0; i < items.length && !plain; i++) {
         var it = items[i];
         if (it === keep || it.hasAttribute('aria-haspopup')) continue;
-        if (it.closest && it.closest('.cgp-analyze-item')) continue;
+        if (it.closest && it.closest('.cgp-analyze-item, .cgp-delete-item')) continue;
         // Never an item of the open submenu itself, if Canvas mounted it
         // inside this menu: hovering that would keep it open.
         if (it.closest && it.closest('[role="menu"]') !== menu) continue;

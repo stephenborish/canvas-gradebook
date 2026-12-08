@@ -29,6 +29,7 @@
   var TOTAL_MENU_ITEMS = /^(move to (front|end)|display as (points|percentage))/i;
   var OPEN_WINDOW_MS = 4000;
   var ITEM_LABEL = 'Analyze Scores';
+  var DELETE_LABEL = 'Delete Assignment';
   // Canvas's other items are bare text, so this one gets a bar-chart icon, a
   // line saying what it does and a NEW pill (styled in gradebook.css). The
   // icon and pill take currentColor / invert with the row, so they stay
@@ -53,6 +54,9 @@
     this.model = ctx.model;
     this.adapter = ctx.adapter;
     this.settings = ctx.settings;
+    // "Delete Assignment", at the end of an assignment column's menu
+    // (assignment-delete.js), when given.
+    this.deleter = ctx.deleter || null;
     this._lastTrigger = null;   // {kind: 'assignment' | 'total', assignmentId, at}
     this._observer = null;
     this._dialog = null;
@@ -113,7 +117,7 @@
   P.decorateMenu = function (menu) {
     var trig = this._lastTrigger;
     if (!trig || Date.now() - trig.at > OPEN_WINDOW_MS) return;
-    if (menu.querySelector('.cgp-analyze-item')) return;
+    if (menu.querySelector('.cgp-analyze-item, .cgp-delete-item')) return;
     var isTotal = trig.kind === 'total';
     var items = Array.prototype.slice.call(menu.querySelectorAll('[role="menuitem"]'));
     var anchor = null;
@@ -121,46 +125,78 @@
       if ((isTotal ? TOTAL_MENU_ITEMS : ASSIGNMENT_MENU_ITEMS).test(itemText(it))) anchor = it;
     });
     if (!anchor) return;
-    if (!isTotal) {
-      // Never on an anonymous or moderated column: the high/low lists name
-      // students, which is exactly what anonymous grading hides from graders.
-      var meta = this.model.assignment(trig.assignmentId);
-      if (!meta || meta.anonymous || meta.moderated) return;
+    var meta = isTotal ? null : this.model.assignment(trig.assignmentId);
+    if (!isTotal && !meta) return;
+    var self = this;
+    var assignmentId = trig.assignmentId;
+    var unit = unitOf(menu, anchor);
+
+    // Never on an anonymous or moderated column: the high/low lists name
+    // students, which is exactly what anonymous grading hides from graders.
+    if (isTotal || (!meta.anonymous && !meta.moderated)) {
+      this.insertItem(menu, unit, anchor, {
+        cls: 'cgp-analyze-item', labelCls: 'cgp-analyze-label', html: ITEM_HTML, label: ITEM_LABEL,
+        title: 'Average, median, spread, highest and lowest, and a letter-grade chart for ' +
+          (isTotal ? 'the course totals' : 'this column'),
+        after: unit,
+        choose: function () { if (isTotal) self.openTotals(); else self.open(assignmentId); }
+      });
     }
 
-    // Canvas wraps each item in a role="none" list item in some builds; the
-    // clone goes in at the same level so it lines up with its neighbours.
-    var unit = anchor;
+    // Delete goes last, apart from the rest, as destructive items do.
+    if (!isTotal && this.deleter) {
+      // Read after Analyze Scores went in: it may itself be the last item now.
+      var own = Array.prototype.slice.call(menu.querySelectorAll('[role="menuitem"]'))
+        .filter(function (it) { return it.closest('[role="menu"]') === menu; });
+      var last = unitOf(menu, own[own.length - 1] || anchor);
+      this.insertItem(menu, unit, anchor, {
+        cls: 'cgp-delete-item', labelCls: 'cgp-delete-label', label: DELETE_LABEL, separate: true,
+        html: CGP.AssignmentDeleteController.TRASH_SVG + '<span class="cgp-delete-title">' + DELETE_LABEL + '</span>',
+        title: 'Delete this assignment from the course, after a confirmation',
+        after: last,
+        choose: function () { self.deleter.confirm(assignmentId); }
+      });
+    }
+  };
+
+  /* Canvas wraps each item in a role="none" list item in some builds; a clone
+   * goes in at the same level so it lines up with its neighbours. */
+  function unitOf(menu, item) {
+    var unit = item;
     if (unit.parentElement && unit.parentElement !== menu &&
         (unit.parentElement.getAttribute('role') === 'none' || unit.parentElement.tagName === 'LI')) {
       unit = unit.parentElement;
     }
-    var clone = unit.cloneNode(true);
+    return unit;
+  }
+
+  /* One of our items, cloned from Canvas's own (template: its unit, anchor:
+   * its menuitem) so it looks like its neighbours, put in after spec.after. */
+  P.insertItem = function (menu, template, anchor, spec) {
+    var clone = template.cloneNode(true);
     var item = clone.getAttribute('role') === 'menuitem' ? clone : clone.querySelector('[role="menuitem"]');
-    if (!item) return;
+    if (!item) return null;
     [clone].concat(Array.prototype.slice.call(clone.querySelectorAll('[id]'))).forEach(function (n) {
       if (n.removeAttribute) n.removeAttribute('id');
     });
     item.removeAttribute('aria-disabled');
     item.removeAttribute('aria-describedby');
     item.removeAttribute('href');
-    item.classList.add('cgp-analyze-item');
+    item.classList.add(spec.cls);
+    if (spec.separate) clone.classList.add('cgp-menu-separated');
     var label = labelNode(item, itemText(anchor));
-    label.innerHTML = ITEM_HTML;
-    label.classList.add('cgp-analyze-label');
-    item.setAttribute('aria-label', ITEM_LABEL);
-    item.setAttribute('title', 'Average, median, spread, highest and lowest, and a letter-grade chart for ' +
-      (isTotal ? 'the course totals' : 'this column'));
+    label.innerHTML = spec.html;
+    label.classList.add(spec.labelCls);
+    item.setAttribute('aria-label', spec.label);
+    item.setAttribute('title', spec.title);
 
     var self = this;
-    var assignmentId = trig.assignmentId;
     function choose(e) {
       e.preventDefault();
       e.stopPropagation();
       if (e.stopImmediatePropagation) e.stopImmediatePropagation();
       self.closeMenu(menu);
-      if (isTotal) self.openTotals();
-      else self.open(assignmentId);
+      spec.choose();
     }
     // Capture, and on the clone itself: the click must never reach Canvas's
     // own handlers, which would act on whichever item this was cloned from.
@@ -185,7 +221,8 @@
     item.addEventListener('keydown', function (e) {
       if (e.key === 'Enter' || e.key === ' ') choose(e);
     }, true);
-    unit.parentNode.insertBefore(clone, unit.nextSibling);
+    spec.after.parentNode.insertBefore(clone, spec.after.nextSibling);
+    return item;
   };
 
   P.closeMenu = function (menu) {

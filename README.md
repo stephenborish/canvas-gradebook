@@ -461,6 +461,11 @@ policies and the grade posting policy are there too. It doesn't copy Canvas's se
 Canvas opens its own dialog and saves your changes itself, and the utility strip stays collapsed.
 The breadcrumb gear only shows while the strip is collapsed, so there is never a second one.
 
+Gradebook Settings closes when you click anywhere outside it, as well as with its **X**. Clicks in
+its own drop-down lists don't count as outside. If you've changed something and not applied it
+yet, a click outside doesn't throw the change away: the panel stays open, and its **Apply
+Settings** and **Cancel** buttons pulse to show the two ways out.
+
 (An earlier version kept Canvas's gear visible and moved it next to Apply Filters. It could only be
 moved after Canvas had laid out the toolbar, so the gear drew in its usual spot first and then
 jumped, again and again as Canvas redrew the toolbar. The breadcrumb never moves.)
@@ -484,6 +489,23 @@ figures are Canvas's course scores as its API reports them: Canvas's own weighte
 with the same grading-period filter, shown as percentages. Each student in the highest/lowest
 lists also gets their letter grade. Students with no graded work yet are counted but not included
 in the figures, and the Test Student is never included.
+
+### Delete Assignment, from the column menu
+
+The last item in every assignment column's `⋮` menu is **Delete Assignment**, in red. It asks
+first. The confirmation names the assignment and says how many students have turned it in or been
+graded (the Test Student isn't counted), and whether a quiz or discussion is deleted with it.
+**Cancel** has the focus, so Enter or Esc never deletes. After a delete, the gradebook reloads,
+waiting first for any grades still being saved, and offers **Undo** for ten minutes. Canvas keeps
+deleted assignments with their submissions, so one can also be brought back later from the course's
+**Restore Deleted Items** page (`/courses/<id>/undelete`). Canvas's own rules still apply: it refuses
+an item locked by a Blueprint course, for example, and the reason is shown in the dialog.
+
+In a course linked with other classes (**Copy to other classes**), the dialog also lists each class
+that has a copy, marking those where students have turned it in or been graded, under **Also delete
+it from your other classes**. That box starts unticked. Only real copies are listed, never a
+same-titled item that came from elsewhere. Ticked, the button reads **Delete from 3 classes**, the
+copies are deleted only after this one is, and **Undo** brings every one of them back.
 
 ### Student overview, one click on a name
 

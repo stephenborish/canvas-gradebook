@@ -66,6 +66,7 @@ export const GRADING_JS = [
   'src/gradebook/frozen-total.js',
   'src/gradebook/layout.js',
   'src/gradebook/post-grades.js',
+  'src/gradebook/assignment-delete.js',
   'src/gradebook/score-analysis.js',
   'src/gradebook/student-insights.js',
   'src/gradebook/studio-bridge.js',

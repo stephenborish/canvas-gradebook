@@ -2383,7 +2383,7 @@ suite('copy from the editor: one edit, one copy, one honest result', (test) => {
     ic.controller.currentItem = () => slow.then(realCurrent);
     const first = ic.retryCopy(banner, { editId: 'x', sections: { 22: { entry: { due_at: { date: '', time: '', unreadable: true } } } } }, '22');
     const second = ic.retryCopy(banner, { editId: 'x', sections: { 22: { entry: { due_at: { date: '', time: '', unreadable: true } } } } }, '22');
-    a.not(/data-retry-copy="22"/.test(banner.el.innerHTML), 'the button is gone while it runs');
+    a.not(/data-retry-copy="22"/.test(banner.main.innerHTML), 'the button is gone while it runs');
     release();
     await Promise.all([first, second]);
     a.deep(copies(w), ['22'], 'one copy');
@@ -2400,14 +2400,54 @@ suite('copy from the editor: one edit, one copy, one honest result', (test) => {
     const make = ic.banner.bind(ic);
     ic.banner = function () { banner = make.apply(null, arguments); return banner; };
     await ic.runSaved();
-    a.ok(/^Copied “Lab 4” to 2 classes · 1 due date not set$/.test(banner.el.innerHTML.match(/data-headline>([^<]*)/)[1]), banner.el.innerHTML);
-    a.ok(/data-retry-date="22"/.test(banner.el.innerHTML));
+    a.ok(/^Copied “Lab 4” to 2 classes · 1 due date not set$/.test(banner.main.innerHTML.match(/data-headline>([^<]*)/)[1]), banner.main.innerHTML);
+    a.ok(/data-retry-date="22"/.test(banner.main.innerHTML));
     delete w.api.opts.datesStatus;
     await ic.retryDate(banner, SRC, '22');
     a.eq(S().inlineOutcome(banner.lines['22']).label, 'Copied');
     a.eq(w.api.db.details['22:assignment:705'].due_at, '2026-03-04T18:45:00.000Z');
     a.deep(copies(w), ['22', '33'], 'no second copy');
-    a.eq(banner.el.innerHTML.match(/data-headline>([^<]*)/)[1], 'Copied “Lab 4” to 2 classes');
+    a.eq(banner.main.innerHTML.match(/data-headline>([^<]*)/)[1], 'Copied “Lab 4” to 2 classes');
+  });
+
+  test('while a copy runs, leaving the page asks first, and only then', async () => {
+    const listeners = new Set();
+    const saved = globalThis.window;
+    globalThis.window = {
+      addEventListener: (t, f) => { if (t === 'beforeunload') listeners.add(f); },
+      removeEventListener: (t, f) => { if (t === 'beforeunload') listeners.delete(f); }
+    };
+    try {
+      const w = world();
+      const s = tabSession();
+      const ed = await editor(w, s, { 22: {}, 33: {} });
+      await ed.markSaved();
+      const ic = tab(w, s);
+      let banner, heldWhileRunning = false, sawStay = false;
+      const make = ic.banner.bind(ic);
+      ic.banner = function () {
+        banner = make.apply(null, arguments);
+        const set = banner.set;
+        banner.set = (d, patch) => {
+          const r = set(d, patch);
+          if (banner.el.getAttribute('data-phase') === 'running') {
+            heldWhileRunning = heldWhileRunning || listeners.size === 1;
+            sawStay = sawStay || /cgp-copyprog__stay/.test(banner.main.innerHTML);
+          }
+          return r;
+        };
+        return banner;
+      };
+      await ic.runSaved();
+      a.ok(heldWhileRunning, 'the leave question is on while it copies');
+      a.ok(sawStay, '"Keep this page open" shows while it copies');
+      a.eq(banner.el.getAttribute('data-phase'), 'done');
+      a.eq(listeners.size, 0, 'and off once it is done');
+      a.not(/cgp-copyprog__stay/.test(banner.main.innerHTML), 'the reminder is gone once it is done');
+      a.not(S().pageHeld());
+    } finally {
+      if (saved === undefined) delete globalThis.window; else globalThis.window = saved;
+    }
   });
 
   test('a destination date that could not be read is kept, and only a typed date changes it', () => {
@@ -2436,7 +2476,7 @@ suite('copy from the editor: one edit, one copy, one honest result', (test) => {
     await ic.runSaved();
     a.deep(copies(w), [], 'no copy that would replace an unknown date');
     a.eq(S().inlineOutcome(banner.lines['22']).state, 'failed');
-    a.ok(/data-retry-copy="22"/.test(banner.el.innerHTML));
+    a.ok(/data-retry-copy="22"/.test(banner.main.innerHTML));
     a.eq(w.api.db.details['22:assignment:705'].due_at, '2026-03-09T13:00:00Z');
   });
 

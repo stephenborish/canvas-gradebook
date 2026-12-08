@@ -319,3 +319,96 @@ suite('View Options: Canvas’s settings dialog is opened only when something di
     void other;
   });
 });
+
+suite('Gradebook Settings: a press outside the tray closes it', (test) => {
+  /* Canvas's tray: a dialog with its tabs, an X, Cancel and Apply Settings;
+   * a grade cell beside it; a select's option list in a portal. */
+  function setup(opts) {
+    opts = opts || {};
+    const CGP = loadGradebookDom();
+    const doc = domshim.install();
+    const F = domshim.FakeElement;
+    const mk = (tag, attrs, text) => {
+      const el = new F(tag);
+      Object.keys(attrs || {}).forEach((k) => (k === 'class' ? el.classList.add(attrs[k]) : el.setAttribute(k, attrs[k])));
+      if (text) el.textContent = text;
+      return el;
+    };
+    const tray = mk('div', { role: 'dialog' });
+    tray.appendChild(mk('div', { role: 'tab' }, 'Late Policies'));
+    tray.appendChild(mk('div', { role: 'tab' }, 'View Options'));
+    const field = mk('input', { type: 'text' });
+    tray.appendChild(field);
+    const x = mk('button', {}, 'Close');
+    const cancel = mk('button', {}, 'Cancel');
+    const apply = mk('button', {}, 'Apply Settings');
+    if (!opts.dirty) apply.disabled = true;
+    [x, cancel, apply].forEach((b) => tray.appendChild(b));
+    const cell = mk('div', { class: 'slick-cell' });
+    const options = mk('ul', { role: 'listbox' });
+    const option = mk('li', { role: 'option' }, 'Hour');
+    options.appendChild(option);
+    [tray, cell, options].forEach((n) => doc.body.appendChild(n));
+    const layout = makeLayout(CGP, true);
+    let closes = 0;
+    x.click = () => { closes++; };
+    layout.bindTrayOutsideClose();
+    const press = (target) => layout._trayOutside({ target, button: 0 });
+    return { doc, layout, press, tray, field, cell, option, apply, cancel, closes: () => closes };
+  }
+
+  test('a press on the gradebook closes it, through Canvas’s own X', () => {
+    const t = setup();
+    t.press(t.cell);
+    a.eq(t.closes(), 1);
+  });
+
+  test('a press inside the tray, or in its open option list, leaves it open', () => {
+    const t = setup();
+    t.press(t.field);
+    t.press(t.option);
+    a.eq(t.closes(), 0);
+  });
+
+  test('changes not yet applied: it stays open, and Apply and Cancel pulse instead', () => {
+    const t = setup({ dirty: true });
+    t.press(t.cell);
+    a.eq(t.closes(), 0, 'nothing thrown away');
+    a.ok(t.apply.classList.contains('cgp-tray-nudge'));
+    a.ok(t.cancel.classList.contains('cgp-tray-nudge'));
+  });
+
+  test('focus the tray hands back to its gear as it closes goes back to the cell that was pressed', async () => {
+    const t = setup();
+    const gear = new domshim.FakeElement('button');
+    gear.classList.add('cgp-settings-gear');
+    t.doc.body.appendChild(gear);
+    t.layout.findSettingsButton = () => null;
+    t.press(t.cell);
+    t.cell.focus();                                   // the press focuses the cell
+    await new Promise((r) => setTimeout(r, 10));
+    gear.focus();                                     // the tray, closing, returns focus to its gear
+    await new Promise((r) => setTimeout(r, 500));
+    a.eq(t.doc.activeElement, t.cell);
+  });
+
+  test('a press inside another dialog (one opened over the tray) leaves it open', () => {
+    const t = setup();
+    const other = new domshim.FakeElement('div');
+    other.setAttribute('role', 'alertdialog');
+    const ok = new domshim.FakeElement('button');
+    other.appendChild(ok);
+    t.doc.body.appendChild(other);
+    t.press(ok);
+    a.eq(t.closes(), 0);
+  });
+
+  test('a right-click, a press on the page’s scrollbar, or a sync out of sight never closes it', () => {
+    const t = setup();
+    t.layout._trayOutside({ target: t.cell, button: 2 });
+    t.press(t.doc.documentElement);
+    t.doc.documentElement.classList.add('cgp-syncing-view-options');
+    t.press(t.cell);
+    a.eq(t.closes(), 0);
+  });
+});
