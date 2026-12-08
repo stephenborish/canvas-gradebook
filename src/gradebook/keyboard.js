@@ -524,6 +524,15 @@
         this.applyToken(typedValue, this.selection.targets(), null);
         return;
       }
+      // Delete / Backspace with nothing typed clears every selected cell.
+      // Left to Canvas, only its one active cell was cleared and the rest of
+      // the selection stayed highlighted with their grades untouched.
+      if ((key === 'Delete' || key === 'Backspace') && !this.selection.pending) {
+        e.preventDefault(); e.stopImmediatePropagation();
+        if (e.repeat) return;   // a held key must not raise a confirmation per repeat
+        this.clearSelection();
+        return;
+      }
     }
 
     if (!this.settings.values.spreadsheetNavigation) return;
@@ -554,6 +563,26 @@
       if (key === 'ArrowRight') { this.assistMove(info, 0, 1); return; }
       if (key === 'ArrowLeft') { this.assistMove(info, 0, -1); return; }
     }
+  };
+
+  /* Clear the grade (and any applied status or excusal) from every selected
+   * cell - the same CLEAR a "-" entry writes. Cells that already hold
+   * nothing are left alone so no needless writes go to Canvas. */
+  P.clearSelection = function () {
+    var self = this;
+    var scope = this.selection.targets().filter(function (t) {
+      var rec = typeof self.model.cell === 'function' ? self.model.cell(t.assignmentId, t.userId) : null;
+      if (!rec) return true;   // unknown to the model: let the write decide
+      var hasGrade = rec.grade !== null && rec.grade !== undefined && rec.grade !== '';
+      var hasScore = rec.score !== null && rec.score !== undefined && rec.score !== '';
+      var hasStatus = !!rec.latePolicyStatus && rec.latePolicyStatus !== 'none';
+      return hasGrade || hasScore || rec.excused || hasStatus;
+    });
+    if (!scope.length) {
+      CGP.ui.notice('The selected cells have no grades to delete.', { id: 'cgp-clear-empty' });
+      return;
+    }
+    this.applyToken('CLEAR', scope, null);
   };
 
   P.shortcutScope = function (info, selectionSize) {
@@ -664,7 +693,9 @@
     var threshold = this.settings.values.bulkConfirmThreshold;
     if (count > threshold) {
       var label = CGP.gradeOps.describe(built.targets[0].parsed.kind);
-      var ok = window.confirm('Apply ' + label + ' to ' + count + ' cells in this course?');
+      var ok = window.confirm(built.targets[0].parsed.kind === CGP.gradeOps.KIND.CLEAR
+        ? 'Delete the grades in ' + count + ' cells in this course?'
+        : 'Apply ' + label + ' to ' + count + ' cells in this course?');
       if (!ok) {
         if (pendingKey) this._nativeMPending.delete(pendingKey);
         return;

@@ -761,6 +761,69 @@ suite('SelectionController & multi-cell bulk comment', (test) => {
     a.eq(ctrl.isOpen(), false, 'bulk comment dialog closed');
   });
 
+  function clearHarness(opts) {
+    const CGP = loadGradebookDom();
+    domshim.install();
+    const targetsList = [
+      { assignmentId: '101', userId: '201' },
+      { assignmentId: '101', userId: '202' },
+      { assignmentId: '102', userId: '201' }
+    ];
+    const cells = opts.cells;
+    const applied = [];
+    const kb = new CGP.KeyboardGradingController({
+      adapter: {
+        cellInfo: () => null,
+        activeCellInfo: () => null,
+        activeCellEl: () => null,
+        editorInput: () => null
+      },
+      model: {
+        assignment: () => ({ gradingType: 'points' }),
+        cell: (aId, uId) => cells[aId + ':' + uId] || null
+      },
+      writer: {
+        targetsFromTokens: (list) => ({
+          targets: list.map((t) => Object.assign({}, t, { parsed: CGP.gradeOps.parseToken(t.token, {}) })),
+          invalid: []
+        }),
+        apply: (targets) => { applied.push.apply(applied, targets); return Promise.resolve(); }
+      },
+      selection: { pending: opts.pending || '', size: () => targetsList.length, changedAt: 0, targets: () => targetsList,
+        setPending(v) { this.pending = v; } },
+      settings: { values: { bulkConfirmThreshold: 99 } },
+      requestPaint: () => {}
+    });
+    return { CGP, kb, applied };
+  }
+  function keyEvent(key, extra) {
+    const ev = Object.assign({ key, target: null, shiftKey: false, metaKey: false, ctrlKey: false, altKey: false,
+      prevented: false, preventDefault() { this.prevented = true; }, stopImmediatePropagation() {} }, extra || {});
+    return ev;
+  }
+
+  ['Delete', 'Backspace'].forEach((key) => {
+    test(key + ' on a multi-cell selection clears every graded selected cell, not just the active one', () => {
+      const { CGP, kb, applied } = clearHarness({ cells: {
+        '101:201': { grade: '8', score: 8 },
+        '101:202': { grade: null, score: null, excused: true },
+        '102:201': { grade: null, score: null }     // nothing to clear
+      } });
+      const ev = keyEvent(key);
+      kb.onKeyDown(ev);
+      a.ok(ev.prevented, 'Canvas never sees the key, so it cannot clear just its active cell');
+      a.eq(applied.map((t) => t.assignmentId + ':' + t.userId).join(','), '101:201,101:202');
+      a.ok(applied.every((t) => t.parsed.kind === CGP.gradeOps.KIND.CLEAR), 'each write is a clear');
+    });
+  });
+
+  test('Backspace with a pending bulk entry still just edits the typed value', () => {
+    const { kb, applied } = clearHarness({ pending: '85', cells: { '101:201': { grade: '8', score: 8 } } });
+    kb.onKeyDown(keyEvent('Backspace'));
+    a.eq(kb.selection.pending, '8');
+    a.eq(applied.length, 0);
+  });
+
   test('options.html comment snippets instructions have no duplicate step numbers', () => {
     const htmlPath = path.resolve(__dirname, '../src/options/options.html');
     const content = fs.readFileSync(htmlPath, 'utf8');
