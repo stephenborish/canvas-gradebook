@@ -814,9 +814,11 @@
     var box = document.createElement('div');
     box.className = 'cgp-inline-banner cgp-copyprog';
     box.setAttribute('data-phase', 'running');
-    // The badge and bar are drawn once and only restyled, so the spinner
-    // and the bar's growth run smoothly while the text inside is redrawn.
+    // The badge and bar are drawn once and only restyled, so the bar's
+    // growth runs smoothly while the text inside is redrawn. The badge sits
+    // in its own grid cell: hidden while it runs, the check once it ends.
     var badge = document.createElement('span');
+    badge.className = 'cgp-copyprog__badgebox';
     badge.innerHTML = S().copyBadgeHtml();
     var holdKey = 'banner:' + token();
     var main = document.createElement('div');

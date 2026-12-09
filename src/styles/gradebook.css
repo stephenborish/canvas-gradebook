@@ -3603,9 +3603,10 @@ html.cgp-on .cgp-inline-banner__icon { display: inline-block; width: 1.2em; font
  * The page banner after Save (inline-copy.js) and the dialog's results
  * (sync-dialog.js) share one look, so "still going" and "finished" can't be
  * mistaken for each other without reading a word:
- *   running    blue; a spinning ring; a striped bar that moves and grows;
+ *   running    blue; no ring (the rows' own spinners say it is working);
+ *              a striped bar that moves and grows;
  *              the banner stays in view as the page scrolls
- *   done       green; the ring closes into a check; the bar fills solid
+ *   done       green; a check pops in; the bar fills solid
  *   attention  amber; "!" in place of the check; see the rows for why
  * Each class's row has the same vocabulary in small: a spinner while it
  * runs, then a green, amber or red mark; a class still queued is dimmed. */
@@ -3633,6 +3634,10 @@ html.cgp-on .cgp-copyprog[data-phase="attention"] {
   --cgp-cp-track: rgba(217, 119, 6, 0.18);
 }
 html.cgp-on .cgp-copyprog__main { min-width: 0; }
+/* While it runs there is no big ring: one spinner per class row is enough. */
+html.cgp-on .cgp-copyprog[data-phase="running"] { grid-template-columns: 1fr auto; }
+html.cgp-on .cgp-copyprog[data-phase="running"] > .cgp-copyprog__badgebox,
+html.cgp-on .cgp-copyprog[data-phase="running"] .cgp-copyprog__badge { display: none; }
 
 /* The banner: the phase colours its whole surface, and a thin bar runs
  * along its bottom edge. */
@@ -3704,7 +3709,7 @@ html.cgp-on .cgp-copyprog__stay::before {
 }
 @keyframes cgp-cp-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
 @media (prefers-reduced-motion: reduce) { html.cgp-on .cgp-copyprog__stay::before { animation: none; } }
-@media (max-width: 560px) { html.cgp-on .cgp-copyprog--dialog .cgp-copyprog__stay { grid-column: 2; justify-self: start; margin: 8px 0 0; } }
+@media (max-width: 560px) { html.cgp-on .cgp-copyprog--dialog .cgp-copyprog__stay { grid-column: 1; justify-self: start; margin: 8px 0 0; } }
 
 /* The badge: one drawing, three states. */
 html.cgp-on .cgp-copyprog__badge { display: block; width: 28px; height: 28px; color: var(--cgp-cp-tone); }
@@ -3826,8 +3831,8 @@ html.cgp-on .cgp-sections__result[data-waiting] .cgp-sections__icon::before {
   100% { box-shadow: 0 0 0 10px rgba(11, 122, 69, 0); }
 }
 @media (prefers-reduced-motion: reduce) {
-  /* Still unmistakable without motion: the ring stays open (a quarter arc)
-   * while it runs and the colour still changes when it ends. */
+  /* Still unmistakable without motion: the colour changes and the badge
+   * appears when it ends. */
   html.cgp-on .cgp-copyprog__arc,
   html.cgp-on .cgp-copyprog__fill,
   html.cgp-on .cgp-copyprog__badge,
