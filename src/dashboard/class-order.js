@@ -195,9 +195,29 @@
     return { day: day, today: today, allDay: view.allDay, classes: classes, unscheduled: unscheduled };
   }
 
+  /** The meetings left once those of `drop` courses are taken out: a
+   * meeting goes when its title names a course in `drop` and none in
+   * `keep`. All-day entries and events that name no course stay.
+   * keep, drop - [{id, names}] as plan() */
+  function withoutCourses(occ, keep, drop) {
+    var meetings = Array.isArray(occ) ? occ : [];
+    var norm = function (list) {
+      return (list || []).filter(function (c) { return c && c.id !== undefined && c.id !== null; })
+        .map(function (c) { return { id: String(c.id), names: (c.names || []).filter(Boolean) }; });
+    };
+    var d = norm(drop);
+    if (!d.length) return meetings;
+    var dropped = courseMatcher(d), kept = courseMatcher(norm(keep));
+    return meetings.filter(function (o) {
+      var t = o && o.t;
+      return !(dropped(t).length && !kept(t).length);
+    });
+  }
+
   CGP.classOrder = {
     plan: plan,
     agenda: agenda,
+    withoutCourses: withoutCourses,
     scheduleDay: scheduleDay,
     LOOKAHEAD_DAYS: LOOKAHEAD_DAYS
   };
