@@ -145,6 +145,24 @@
     return list;
   }
 
+  /* The text of the headings over the cards when they are not split into
+   * sections: the cards' box's own headings (not a card's), and headings
+   * just before it, up to the dashboard. */
+  function gridHeadings(cards) {
+    var root = commonContainer(cards.map(function (c) { return c.el; }));
+    var text = [];
+    for (var box = root, up = 0; box && up < 3 && box.id !== 'dashboard'; box = box.parentElement, up++) {
+      ownHeadings(box).forEach(function (h) { text.push(h.textContent || ''); });
+      for (var sib = box.previousElementSibling; sib; sib = sib.previousElementSibling) {
+        var isHeading = /^H[1-4]$/i.test(sib.tagName || '') || (sib.getAttribute && sib.getAttribute('role') === 'heading');
+        if (isHeading) text.push(sib.textContent || '');
+        else break;
+      }
+      if (text.length) break;
+    }
+    return text.join(' ');
+  }
+
   /* Unpublished courses go below the published ones, whatever order Canvas
    * draws the sections in: no class meets in a course students cannot see.
    * A heading beside its section moves with it. */
@@ -711,9 +729,19 @@
     (this.courses || []).forEach(function (c) { byId[String(c.id)] = c; });
     if (cards.length) {
       var hidden = Object.create(null);
-      sectionsOf(cards).forEach(function (g) {
-        if (g.unpublished) g.cards.forEach(function (c) { hidden[c.id] = true; });
-      });
+      var groups = sectionsOf(cards);
+      if (groups.length === 1 && !groups[0].el) {
+        // Not split: Canvas shows one section. It is the unpublished one
+        // when the headings above the cards say "Unpublished" and never
+        // "Published" (every course still unpublished, say, early in a term).
+        if (/\bunpublished\b/i.test(gridHeadings(cards)) && !/\bpublished\b/i.test(gridHeadings(cards))) {
+          cards.forEach(function (c) { hidden[c.id] = true; });
+        }
+      } else {
+        groups.forEach(function (g) {
+          if (g.unpublished) g.cards.forEach(function (c) { hidden[c.id] = true; });
+        });
+      }
       return cards.map(function (c) {
         var known = byId[c.id];
         var sub = textOf(c.el, '.ic-DashboardCard__header-subtitle') || (known && known.course_code) || '';
@@ -832,30 +860,27 @@
     var tz = this.zone(rec);
     var now = this.now();
     var today = cal.today(tz, now);
-    var defaultDay = CGP.classOrder.scheduleDay(rec.occ, tz, now);
-    var day = this.todayDay || defaultDay;
-    this._todayShown = day;
     var cards = this.cards();
     var courses = this.todayCourses(cards);
+    // Unpublished courses are left out, meetings and all: a meeting that
+    // names one (and no published course) is taken out before the day is
+    // chosen, so the panel never opens on a day of hidden classes.
+    var hiddenCourses = courses.filter(function (c) { return c.unpublished; });
+    courses = courses.filter(function (c) { return !c.unpublished; });
+    var occ = CGP.classOrder.withoutCourses(rec.occ, courses, hiddenCourses);
+    var defaultDay = CGP.classOrder.scheduleDay(occ, tz, now);
+    var day = this.todayDay || defaultDay;
+    this._todayShown = day;
     if (!cards.length) {
       // No cards on the page (Canvas's List View or Recent Activity): the
       // teacher's course list includes finished courses from past terms, so
       // only the ones the calendar names in the coming weeks are listed.
-      var named = CGP.classOrder.plan(rec.occ, courses, { tz: tz, now: now }).slots;
+      var named = CGP.classOrder.plan(occ, courses, { tz: tz, now: now }).slots;
       courses = courses.filter(function (c) { return !!named[c.id]; });
     }
     var byId = Object.create(null);
-    courses.forEach(function (c) { if (!c.unpublished) byId[c.id] = c; });
-    // An unpublished course is still matched against the calendar, so its
-    // meetings are recognised - and then dropped with it, rather than shown
-    // as a calendar event that names no course.
-    var ag = CGP.classOrder.agenda(rec.occ, courses, { day: day, tz: tz, now: now });
-    ag.classes = ag.classes.filter(function (c) { return !c.courseId || !!byId[c.courseId]; });
-    // If the one dropped was "Next", the next one left takes its place.
-    if (!ag.classes.some(function (c) { return c.state === 'next'; })) {
-      var later = ag.classes.filter(function (c) { return c.state === 'later'; })[0];
-      if (later) later.state = 'next';
-    }
+    courses.forEach(function (c) { byId[c.id] = c; });
+    var ag = CGP.classOrder.agenda(occ, courses, { day: day, tz: tz, now: now });
     var h12 = cal.uses12Hour(typeof navigator !== 'undefined' ? navigator.language : undefined);
     var clock = function (c) { return cal.formatClock(c, { hour12: h12 }); };
     var thisYear = today.slice(0, 4);
@@ -936,7 +961,7 @@
     if (rows.length) {
       html += '<ol class="cgp-today__list">' + rows.join('') + '</ol>';
     } else {
-      var nextDay = cal.nextClassDay(rec.occ, day, tz, 1, 60);
+      var nextDay = cal.nextClassDay(occ, day, tz, 1, 60);
       html += '<div class="cgp-today__empty"><strong>No classes on this day.</strong>' +
         (nextDay ? ' <button type="button" class="cgp-today__link" data-cgp-today="jump" data-day="' + esc(nextDay) + '">See ' +
           esc(cal.formatDay(nextDay, undefined, thisYear)) + ' →</button>' : '') + '</div>';

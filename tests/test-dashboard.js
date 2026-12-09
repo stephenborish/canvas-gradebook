@@ -598,6 +598,77 @@ suite('dashboard: today’s classes panel', (test) => {
     a.ok(!/Faculty Advisory/.test(html) && !/No class time today/.test(html), 'no other-courses list: Advisory is unpublished');
   }));
 
+  test('a title naming a published and an unpublished course alike stays, linked to the published one', () => withPage(({ CGP, page, ctrl, values, F }) => {
+    const wrap = new F('div');
+    page.dash.removeChild(page.box);
+    page.dash.appendChild(wrap);
+    const box = (label) => {
+      const b = new F('div'); b.classList.add('ic-DashboardCard__box');
+      const h = new F('h2'); h.textContent = label; b.appendChild(h);
+      const grid = new F('div'); grid.classList.add('ic-DashboardCard__box__container'); b.appendChild(grid);
+      wrap.appendChild(b);
+      return grid;
+    };
+    // The unpublished box first, so its cards come first in Canvas's order.
+    const unpub = box('Unpublished Courses (2)');
+    const pub = box('Published Courses (2)');
+    ['3', '4'].forEach((id) => unpub.appendChild(page.cards[id]));
+    ['1', '2'].forEach((id) => pub.appendChild(page.cards[id]));
+    page.cards['3'].querySelector('.ic-DashboardCard__header-title').textContent = 'Physics';
+    values.dashboardSchedule = true;
+    values.courseCalendarUrl = URL;
+    const rec = calendarRecord(CGP);
+    // "AP Bio P1" names both Bio (published) and a look-alike unpublished card.
+    page.cards['4'].querySelector('.ic-DashboardCard__header-title').textContent = 'AP Biology - P1 (2026-27)';
+    ctrl.calendar = rec;
+    const html = ctrl.todayHtml();
+    const links = [...html.matchAll(/href="\/courses\/(\d+)"/g)].map((m) => m[1]);
+    a.deep(links, ['2', '1'], 'Bio (linked to the published course) and Chem; Physics, unpublished, is gone');
+    a.ok(!/Physics/.test(html));
+  }));
+
+  test('the panel skips a day whose only classes are unpublished; an all-unpublished dashboard shows none', () => withPage(({ CGP, page, ctrl, values }) => {
+    values.dashboardSchedule = true;
+    values.courseCalendarUrl = URL;
+    const rec = calendarRecord(CGP);
+    ctrl.calendar = rec;
+    // Every card unpublished, under one "Unpublished Courses" heading.
+    const h = new (page.box.constructor)('h2'); h.textContent = 'Unpublished Courses (4)';
+    page.box.insertBefore(h, page.box.firstChild);
+    let html = ctrl.todayHtml();
+    a.ok(!/href="\/courses\//.test(html), 'no course links');
+    a.ok(!/Physics|Chemistry|AP Bio/.test(html), 'their meetings are gone too');
+  }));
+
+  test('the panel skips a day whose only classes are unpublished', () => withPage(({ CGP, page, ctrl, values, F }) => {
+    const wrap = new F('div');
+    page.dash.removeChild(page.box);
+    page.dash.appendChild(wrap);
+    const box = (label) => {
+      const b = new F('div'); b.classList.add('ic-DashboardCard__box');
+      const h = new F('h2'); h.textContent = label; b.appendChild(h);
+      const grid = new F('div'); grid.classList.add('ic-DashboardCard__box__container'); b.appendChild(grid);
+      wrap.appendChild(b);
+      return grid;
+    };
+    const pub = box('Published Courses (2)');
+    const unpub = box('Unpublished Courses (2)');
+    ['1', '2'].forEach((id) => pub.appendChild(page.cards[id]));
+    ['3', '4'].forEach((id) => unpub.appendChild(page.cards[id]));
+    values.dashboardSchedule = true;
+    values.courseCalendarUrl = URL;
+    const rec = calendarRecord(CGP);
+    rec.occ = [
+      { d: '2026-11-30', s: '09:10', e: '09:55', z: NY, t: 'Physics' },
+      { d: '2026-12-01', s: '08:05', e: '08:50', z: NY, t: 'AP Bio P1' }
+    ];
+    ctrl.calendar = rec;
+    ctrl.now = () => at('2026-11-29');
+    const html = ctrl.todayHtml();
+    a.ok(/Tuesday, December 1/.test(html), 'Monday has only Physics (unpublished): the next class day is Tuesday');
+    a.ok(/href="\/courses\/2"/.test(html) && !/Physics/.test(html));
+  }));
+
   test('no cards on the page (List View): only courses the calendar names are listed', () => withPage(({ CGP, doc, ctrl, values }) => {
     values.dashboardSchedule = true;
     values.courseCalendarUrl = URL;
