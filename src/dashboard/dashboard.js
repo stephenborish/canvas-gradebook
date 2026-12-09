@@ -701,15 +701,23 @@
 
   /* The courses the panel can link to: the dashboard's cards (what the
    * teacher keeps on the dashboard, nickname first), else the courses they
-   * teach. */
+   * teach. Unpublished courses are marked so the panel leaves them out:
+   * students can't see them. Canvas files those cards under their own
+   * "Unpublished Courses" heading (sectionsOf). With no cards (List View)
+   * the course list is used, which holds only published and concluded
+   * courses. */
   P.todayCourses = function (cards) {
     var byId = Object.create(null);
     (this.courses || []).forEach(function (c) { byId[String(c.id)] = c; });
     if (cards.length) {
+      var hidden = Object.create(null);
+      sectionsOf(cards).forEach(function (g) {
+        if (g.unpublished) g.cards.forEach(function (c) { hidden[c.id] = true; });
+      });
       return cards.map(function (c) {
         var known = byId[c.id];
         var sub = textOf(c.el, '.ic-DashboardCard__header-subtitle') || (known && known.course_code) || '';
-        return { id: c.id, names: c.names, name: c.names[0] || (known && known.name) || 'Course', sub: sub, color: cardColor(c.el) };
+        return { id: c.id, names: c.names, name: c.names[0] || (known && known.name) || 'Course', sub: sub, color: cardColor(c.el), unpublished: !!hidden[c.id] };
       });
     }
     return (this.courses || []).map(function (c) {
@@ -837,8 +845,17 @@
       courses = courses.filter(function (c) { return !!named[c.id]; });
     }
     var byId = Object.create(null);
-    courses.forEach(function (c) { byId[c.id] = c; });
+    courses.forEach(function (c) { if (!c.unpublished) byId[c.id] = c; });
+    // An unpublished course is still matched against the calendar, so its
+    // meetings are recognised - and then dropped with it, rather than shown
+    // as a calendar event that names no course.
     var ag = CGP.classOrder.agenda(rec.occ, courses, { day: day, tz: tz, now: now });
+    ag.classes = ag.classes.filter(function (c) { return !c.courseId || !!byId[c.courseId]; });
+    // If the one dropped was "Next", the next one left takes its place.
+    if (!ag.classes.some(function (c) { return c.state === 'next'; })) {
+      var later = ag.classes.filter(function (c) { return c.state === 'later'; })[0];
+      if (later) later.state = 'next';
+    }
     var h12 = cal.uses12Hour(typeof navigator !== 'undefined' ? navigator.language : undefined);
     var clock = function (c) { return cal.formatClock(c, { hour12: h12 }); };
     var thisYear = today.slice(0, 4);

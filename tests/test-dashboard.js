@@ -572,6 +572,32 @@ suite('dashboard: today’s classes panel', (test) => {
     a.ok(/No classes \u00b7 2 events \u00b7 8:00 – 11:30 AM/.test(html), 'not "0 classes", and to 11:30, not 10:00');
   }));
 
+  test('unpublished courses are left out of the panel: not linked, not among the other courses', () => withPage(({ CGP, page, ctrl, values, F }) => {
+    const wrap = new F('div');
+    page.dash.removeChild(page.box);
+    page.dash.appendChild(wrap);
+    const box = (label) => {
+      const b = new F('div'); b.classList.add('ic-DashboardCard__box');
+      const h = new F('h2'); h.textContent = label; b.appendChild(h);
+      const grid = new F('div'); grid.classList.add('ic-DashboardCard__box__container'); b.appendChild(grid);
+      wrap.appendChild(b);
+      return grid;
+    };
+    const pub = box('Published Courses (2)');
+    const unpub = box('Unpublished Courses (2)');
+    ['1', '3'].forEach((id) => pub.appendChild(page.cards[id]));
+    ['2', '4'].forEach((id) => unpub.appendChild(page.cards[id]));
+    values.dashboardSchedule = true;
+    values.courseCalendarUrl = URL;
+    ctrl.calendar = calendarRecord(CGP);
+    const html = ctrl.todayHtml();
+    const links = [...html.matchAll(/href="\/courses\/(\d+)"/g)].map((m) => m[1]);
+    a.deep(links, ['3', '1'], 'only the published courses, by time');
+    a.ok(!/AP Bio/.test(html), 'an unpublished course that meets is left out, not shown as a plain event');
+    a.ok(/2 classes/.test(html), 'and not counted');
+    a.ok(!/Faculty Advisory/.test(html) && !/No class time today/.test(html), 'no other-courses list: Advisory is unpublished');
+  }));
+
   test('no cards on the page (List View): only courses the calendar names are listed', () => withPage(({ CGP, doc, ctrl, values }) => {
     values.dashboardSchedule = true;
     values.courseCalendarUrl = URL;

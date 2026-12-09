@@ -287,12 +287,12 @@ html.cgp-dash .cgp-today {
   box-sizing: border-box;
   max-width: 1080px;
   margin: 4px 0 28px;
-  padding: 20px 22px 14px;
+  padding: 20px 24px 16px;
   color: var(--cgp-ink);
   background: var(--cgp-surface);
-  border: 1px solid #dfe3e6;
-  border-radius: 12px;
-  box-shadow: 0 1px 2px rgba(19, 33, 44, 0.06), 0 6px 20px rgba(19, 33, 44, 0.05);
+  border: 1px solid #e3e7ea;
+  border-radius: 14px;
+  box-shadow: 0 1px 2px rgba(19, 33, 44, 0.04), 0 8px 24px -12px rgba(19, 33, 44, 0.12);
   font-size: 14px;
   line-height: 1.4;
 }
@@ -305,7 +305,9 @@ html.cgp-dash .cgp-today__head {
   align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
-  margin-bottom: 14px;
+  margin: 0 -24px 10px;
+  padding: 0 24px 16px;
+  border-bottom: 1px solid #eef1f3;
 }
 html.cgp-dash .cgp-today__heading { min-width: 0; }
 html.cgp-dash .cgp-today__eyebrow {
@@ -323,6 +325,7 @@ html.cgp-dash .cgp-today__title {
   font-size: 22px;
   font-weight: 700;
   line-height: 1.25;
+  letter-spacing: -0.01em;
   color: var(--cgp-ink);
 }
 html.cgp-dash .cgp-today__summary {
@@ -330,27 +333,34 @@ html.cgp-dash .cgp-today__summary {
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  margin: 4px 0 0;
+  margin: 5px 0 0;
   font-size: 13.5px;
   color: var(--cgp-muted);
   font-variant-numeric: tabular-nums;
 }
 html.cgp-dash .cgp-today__tag {
   display: inline-block;
-  padding: 1px 8px;
+  padding: 1px 9px;
   font-size: 12px;
-  font-weight: 600;
-  color: #3d4a54;
-  background: #eef1f3;
+  font-weight: 700;
+  color: #0a5a8a;
+  background: var(--cgp-brand-wash);
+  border: 1px solid #d3e6f2;
   border-radius: 999px;
 }
 
 html.cgp-dash .cgp-today__nav {
   display: flex;
   flex: none;
-  align-items: center;
-  gap: 4px;
+  align-items: stretch;
+  margin-top: 2px;
+  background: #fff;
+  border: 1px solid #d8dee2;
+  border-radius: 9px;
+  box-shadow: 0 1px 1px rgba(19, 33, 44, 0.04);
+  overflow: hidden;
 }
+html.cgp-dash .cgp-today__nav > * + * { border-left: 1px solid #e3e7ea !important; }
 html.cgp-dash .cgp-today__arrow,
 html.cgp-dash .cgp-today__btn {
   display: inline-flex;
@@ -368,11 +378,16 @@ html.cgp-dash .cgp-today__btn {
   cursor: pointer;
   transition: background-color 100ms ease, border-color 100ms ease;
 }
-html.cgp-dash .cgp-today__arrow { width: 34px; padding: 0; }
+html.cgp-dash .cgp-today__arrow { width: 36px; padding: 0; color: #4a5862; }
+html.cgp-dash .cgp-today__nav .cgp-today__arrow,
+html.cgp-dash .cgp-today__nav .cgp-today__btn { border: 0; border-radius: 0; }
 html.cgp-dash .cgp-today__btn { flex: none; padding: 0 14px; white-space: nowrap; }
 html.cgp-dash .cgp-today__arrow:hover,
 html.cgp-dash .cgp-today__btn:hover:not(:disabled) { background: #f3f5f6; border-color: #bfc7cc; }
 html.cgp-dash .cgp-today__btn:disabled { color: #8b969e; background: #f7f8f9; cursor: default; }
+html.cgp-dash .cgp-today__nav .cgp-today__arrow:focus-visible,
+html.cgp-dash .cgp-today__nav .cgp-today__btn:focus-visible { outline-offset: -2px; }
+html.cgp-dash .cgp-today__nav .cgp-today__btn:disabled { color: #9aa5ad; background: #fff; }
 html.cgp-dash .cgp-today__btn--primary,
 html.cgp-dash .cgp-today__btn--primary:hover:not(:disabled) {
   color: #fff;
@@ -402,15 +417,16 @@ html.cgp-dash .cgp-today__chips {
   padding: 0;
   list-style: none;
 }
-html.cgp-dash .cgp-today__list > li + li { margin-top: 4px; }
+html.cgp-dash .cgp-today__list { margin: 0 -10px; }
+html.cgp-dash .cgp-today__list > li + li { margin-top: 2px; }
 html.cgp-dash .cgp-today__row {
   position: relative;
   display: grid;
-  grid-template-columns: 76px 4px minmax(0, 1fr) auto 20px;
+  grid-template-columns: 76px 4px minmax(0, 1fr) auto 18px;
   align-items: center;
-  column-gap: 14px;
-  min-height: 60px;
-  padding: 9px 12px 9px 10px;
+  column-gap: 16px;
+  min-height: 62px;
+  padding: 10px 12px 10px 10px;
   color: var(--cgp-ink);
   text-decoration: none;
   border-radius: 10px;
@@ -421,7 +437,7 @@ html.cgp-dash .cgp-today__row[href]:hover,
 html.cgp-dash .cgp-today__row[href]:focus-visible {
   color: var(--cgp-ink);
   text-decoration: none;
-  background: #f4f6f8;
+  background: #f5f7f8;
 }
 html.cgp-dash .cgp-today__row[href]:hover .cgp-today__name { text-decoration: underline; text-underline-offset: 2px; }
 html.cgp-dash .cgp-today__time {
@@ -431,11 +447,12 @@ html.cgp-dash .cgp-today__time {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-html.cgp-dash .cgp-today__start { font-size: 14.5px; font-weight: 700; }
-html.cgp-dash .cgp-today__end { font-size: 12.5px; color: var(--cgp-muted); }
+html.cgp-dash .cgp-today__start { font-size: 14.5px; font-weight: 700; color: var(--cgp-ink); }
+html.cgp-dash .cgp-today__end { margin-top: 1px; font-size: 12.5px; color: #8b969e; }
 html.cgp-dash .cgp-today__rail {
   align-self: stretch;
   width: 4px;
+  margin: 2px 0;
   border-radius: 4px;
   background: var(--cgp-course);
 }
@@ -449,13 +466,14 @@ html.cgp-dash .cgp-today__main {
 }
 html.cgp-dash .cgp-today__name {
   font-size: 15.5px;
-  font-weight: 650;
+  font-weight: 700;
   line-height: 1.3;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 html.cgp-dash .cgp-today__meta {
+  margin-top: 1px;
   font-size: 13px;
   color: var(--cgp-muted);
   overflow: hidden;
@@ -463,6 +481,7 @@ html.cgp-dash .cgp-today__meta {
   white-space: nowrap;
 }
 html.cgp-dash .cgp-today__row--plain .cgp-today__name { font-weight: 500; color: #4a5862; }
+html.cgp-dash .cgp-today__row--plain .cgp-today__meta { color: #8b969e; }
 html.cgp-dash .cgp-today__go {
   display: inline-flex;
   color: #9aa5ad;
@@ -478,27 +497,28 @@ html.cgp-dash .cgp-today__status {
   align-items: center;
   gap: 6px;
   grid-column: 4;
-  padding: 3px 10px;
+  padding: 4px 11px;
   font-size: 12.5px;
-  font-weight: 600;
+  font-weight: 700;
+  line-height: 1.2;
   white-space: nowrap;
   border-radius: 999px;
   font-variant-numeric: tabular-nums;
 }
-html.cgp-dash .cgp-today__status--now { color: var(--cgp-now); background: var(--cgp-now-wash); }
-html.cgp-dash .cgp-today__status--next { color: #0a5a8a; background: var(--cgp-brand-wash); }
+html.cgp-dash .cgp-today__status--now { color: #fff; background: var(--cgp-now); }
+html.cgp-dash .cgp-today__status--next { color: #0a5a8a; background: var(--cgp-brand-wash); box-shadow: inset 0 0 0 1px #d3e6f2; }
 html.cgp-dash .cgp-today__status--past { color: #6b7780; background: transparent; padding-right: 0; font-weight: 500; }
 html.cgp-dash .cgp-today__pulse {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: var(--cgp-now);
-  box-shadow: 0 0 0 0 rgba(11, 122, 75, 0.45);
+  background: #fff;
+  box-shadow: 0 0 0 0 rgba(255, 255, 255, 0.6);
   animation: cgp-today-pulse 2s ease-out infinite;
 }
 @keyframes cgp-today-pulse {
-  0% { box-shadow: 0 0 0 0 rgba(11, 122, 75, 0.45); }
-  70%, 100% { box-shadow: 0 0 0 7px rgba(11, 122, 75, 0); }
+  0% { box-shadow: 0 0 0 0 rgba(255, 255, 255, 0.6); }
+  70%, 100% { box-shadow: 0 0 0 6px rgba(255, 255, 255, 0); }
 }
 @media (prefers-reduced-motion: reduce) {
   html.cgp-dash .cgp-today__pulse { animation: none; }
@@ -506,21 +526,25 @@ html.cgp-dash .cgp-today__pulse {
 
 /* The class on now: lifted, with how far through it is along its foot. */
 html.cgp-dash .cgp-today__row.is-now {
-  background: #fff;
-  box-shadow: inset 0 0 0 1.5px rgba(11, 122, 75, 0.35), 0 2px 10px rgba(11, 122, 75, 0.08);
+  padding-bottom: 16px;
+  background: var(--cgp-now-wash);
+  box-shadow: inset 0 0 0 1px rgba(11, 122, 75, 0.18);
 }
-html.cgp-dash .cgp-today__row.is-now[href]:hover { background: #fbfdfc; }
+html.cgp-dash .cgp-today__row.is-now[href]:hover { background: #e0f1e8; }
 html.cgp-dash .cgp-today__progress {
   position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
+  left: 122px;
+  right: 14px;
+  bottom: 7px;
   height: 3px;
-  background: rgba(11, 122, 75, 0.1);
+  border-radius: 3px;
+  background: rgba(11, 122, 75, 0.14);
+  overflow: hidden;
 }
 html.cgp-dash .cgp-today__progress > span {
   display: block;
   height: 100%;
+  border-radius: inherit;
   background: var(--cgp-now);
 }
 /* Classes already over today: still links, quieter. */
@@ -550,9 +574,9 @@ html.cgp-dash .cgp-today__link:hover { text-decoration: underline; }
 
 /* Courses with no class this day, at the bottom: still links. */
 html.cgp-dash .cgp-today__more {
-  margin-top: 14px;
-  padding-top: 14px;
-  border-top: 1px solid #e8ebed;
+  margin: 14px -24px 0;
+  padding: 16px 24px 2px;
+  border-top: 1px solid #eef1f3;
 }
 html.cgp-dash .cgp-today__more-title {
   margin: 0 0 8px;
@@ -564,34 +588,38 @@ html.cgp-dash .cgp-today__more-title {
 }
 html.cgp-dash .cgp-today__chips {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
-  gap: 6px;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 8px;
 }
 html.cgp-dash .cgp-today__chip {
   display: flex;
   align-items: center;
   gap: 10px;
-  min-height: 44px;
+  height: 100%;
+  min-height: 50px;
   padding: 7px 10px 7px 12px;
   color: var(--cgp-ink);
   text-decoration: none;
-  background: #f7f8f9;
-  border: 1px solid transparent;
-  border-radius: 9px;
-  transition: background-color 100ms ease, border-color 100ms ease;
+  background: #fff;
+  border: 1px solid #e3e7ea;
+  border-radius: 10px;
+  transition: background-color 100ms ease, border-color 100ms ease, box-shadow 100ms ease;
 }
+html.cgp-dash .cgp-today__chips > li { display: flex; flex-direction: column; }
 html.cgp-dash .cgp-today__chip:hover,
 html.cgp-dash .cgp-today__chip:focus-visible {
   color: var(--cgp-ink);
   text-decoration: none;
   background: #fff;
-  border-color: #d3d9dd;
+  border-color: #cfd6db;
+  box-shadow: 0 2px 8px -2px rgba(19, 33, 44, 0.12);
 }
 html.cgp-dash .cgp-today__dot {
   flex: none;
-  width: 10px;
-  height: 10px;
-  border-radius: 3px;
+  align-self: stretch;
+  width: 4px;
+  margin: 2px 0;
+  border-radius: 4px;
   background: var(--cgp-course);
 }
 html.cgp-dash .cgp-today__chip-text {
@@ -601,12 +629,14 @@ html.cgp-dash .cgp-today__chip-text {
   min-width: 0;
 }
 html.cgp-dash .cgp-today__chip-name {
-  font-weight: 600;
+  font-size: 14px;
+  font-weight: 700;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 html.cgp-dash .cgp-today__chip-sub {
+  margin-top: 1px;
   font-size: 12px;
   color: var(--cgp-muted);
   overflow: hidden;
@@ -615,7 +645,7 @@ html.cgp-dash .cgp-today__chip-sub {
 }
 
 html.cgp-dash .cgp-today__zone {
-  margin: 12px 0 0;
+  margin: 14px 0 0;
   font-size: 12px;
   color: #8b969e;
 }
@@ -652,7 +682,9 @@ html.cgp-dash .cgp-today__setup--quiet .cgp-today__setup-icon { color: var(--cgp
 /* Narrow windows: time over the name, status under it. */
 @media (max-width: 640px) {
   html.cgp-dash .cgp-today { padding: 16px 14px 12px; }
-  html.cgp-dash .cgp-today__head { flex-direction: column; }
+  html.cgp-dash .cgp-today__head { flex-direction: column; margin: 0 -14px 10px; padding: 0 14px 14px; }
+  html.cgp-dash .cgp-today__more { margin: 14px -14px 0; padding: 14px 14px 2px; }
+  html.cgp-dash .cgp-today__progress { left: 96px; }
   html.cgp-dash .cgp-today__row {
     grid-template-columns: 62px 4px minmax(0, 1fr);
     row-gap: 4px;
